@@ -1,11 +1,13 @@
-import { ArrowsClockwise, Gear, Package, Stack, UserCircle, Warning } from "@phosphor-icons/react";
+import { ArrowsClockwise, CreditCard, Gear, Package, Stack, UserCircle, Warning } from "@phosphor-icons/react";
 import ModuleHub from "../components/ModuleHub";
 import { usePermisos } from "../hooks/usePermisos";
 import { useStoreMode } from "../hooks/useStoreMode";
+import { useUsuario } from "../UsuarioContext";
 
 export default function OperationsHub() {
-  const { isAdmin, puedeVerModulo } = usePermisos();
+  const { isAdmin, isSupervisor, puedeVerModulo } = usePermisos();
   const { storeMode } = useStoreMode();
+  const { usuario } = useUsuario();
   const options = [
     {
       key: "inventario", to: "/inventario", title: "Inventory",
@@ -32,7 +34,17 @@ export default function OperationsHub() {
       description: "Configure taxes and location-specific store settings.",
       icon: Gear, accent: "from-slate-500 to-slate-700", surface: "from-slate-50 to-gray-100", border: "border-slate-200",
     }] : []),
-  ].filter(({ key }) => key === "emergencia" || key === "tax" || puedeVerModulo(key));
+    ...(usuario?.tenant_id && (isAdmin || isSupervisor) ? [{
+      key: "business", to: "/business-settings", title: "Business Settings",
+      description: "Set the business name, address, phone and logo that appear on your invoices.",
+      icon: Gear, accent: "from-slate-500 to-slate-700", surface: "from-slate-50 to-gray-100", border: "border-slate-200",
+    }] : []),
+    ...(!usuario?.tenant_id && (isAdmin || isSupervisor) ? [{
+      key: "credit-policy", to: "/credit-policy-announcement", title: "Credit Policy Announcement",
+      description: "Send the 2027 credit policy notice to clients, by route or shop.",
+      icon: CreditCard, accent: "from-amber-500 to-orange-600", surface: "from-amber-50 to-orange-50", border: "border-amber-200",
+    }] : []),
+  ].filter(({ key }) => ["emergencia", "tax", "business", "credit-policy"].includes(key) || puedeVerModulo(key));
 
   return (
     <ModuleHub
