@@ -25,6 +25,7 @@ import {
   Shield,
   Storefront,
   CurrencyDollar,
+  Gear,
 } from "@phosphor-icons/react";
 import { useUsuario } from "./UsuarioContext";
 import { useVan } from "./hooks/VanContext";
@@ -83,7 +84,7 @@ export default function BottomNav() {
   const { usuario, setUsuario }       = useUsuario();
   const { van, setVan }               = useVan();
   const { storeMode, isExplicitStore, setStoreMode } = useStoreMode();
-  const { puedeVerModulo, puedeCambiarVan } = usePermisos();
+  const { isAdmin, isSupervisor, puedeVerModulo, puedeCambiarVan } = usePermisos();
   const navigate                      = useNavigate();
   const location                      = useLocation();
 
@@ -133,7 +134,15 @@ export default function BottomNav() {
     .filter(({ key }) => !key || key === "emergencia" || key === "register" || puedeVerModulo(key))
     .filter(({ path }) => path !== "/van" || puedeCambiarVan)
     .map((item) => item.path === "/cierres" && storeMode ? { ...item, label: "Store Closeout" } : item);
-  const moreItems = usuario?.rol === "admin" ? [...moreItemsBase, ADMIN_MORE_ITEM] : moreItemsBase;
+  const extraMoreItems = [
+    ...(usuario?.tenant_id && (isAdmin || isSupervisor)
+      ? [{ path: "/business-settings", label: "Business Settings", icon: Gear, gradient: "from-slate-500 to-slate-700" }]
+      : []),
+    ...(!usuario?.tenant_id && (isAdmin || isSupervisor)
+      ? [{ path: "/credit-policy-announcement", label: "Credit Policy", icon: CreditCard, gradient: "from-amber-500 to-orange-600" }]
+      : []),
+  ];
+  const moreItems = usuario?.rol === "admin" ? [...moreItemsBase, ...extraMoreItems, ADMIN_MORE_ITEM] : [...moreItemsBase, ...extraMoreItems];
   const serviceItems = storeMode ? [] : SERVICE_ITEMS.filter(({ key }) => puedeVerModulo(key));
 
   return (
