@@ -306,9 +306,18 @@ function SearchOverlay({ open, onClose, products, suggestions = [], onAdd, onSel
                   className="flex items-center gap-3 px-4 sm:px-5 py-3 cursor-pointer active:bg-blue-50 hover:bg-blue-50/70 transition-colors border-b last:border-b-0 animate-[resultIn_0.25s_ease-out_both]"
                   style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
                 >
-                  <div className="w-12 h-12 shrink-0 rounded-xl border bg-white overflow-hidden flex items-center justify-center">
+                  <div className="w-12 h-12 shrink-0 rounded-xl border bg-white overflow-hidden flex items-center justify-center relative">
                     {p.main_image_url ? (
-                      <img src={p.main_image_url} alt="" className="w-full h-full object-contain p-1" />
+                      <>
+                        <img src={p.main_image_url} alt="" className="w-full h-full object-contain p-1"
+                          onError={(e) => {
+                            e.currentTarget.style.display = "none";
+                            e.currentTarget.nextSibling.style.display = "flex";
+                          }} />
+                        <div className="hidden absolute inset-0 items-center justify-center">
+                          <ImageOff size={14} className="text-gray-300" />
+                        </div>
+                      </>
                     ) : (
                       <ImageOff size={14} className="text-gray-300" />
                     )}
@@ -547,15 +556,16 @@ function CartDrawer({ open, onClose }) {
 /* ─── Deal Card Mini (hero) ─── */
 function DealCardMini({ p, onAdd }) {
   const [adding, setAdding] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
   const price = Number(p.price_online ?? p.price_base ?? 0);
   const hasOffer = p.price_online != null && p.price_base != null && Number(p.price_online) < Number(p.price_base);
 
   return (
     <div className="bg-white rounded-xl p-3 border hover:shadow-sm transition text-gray-900">
       <div className="aspect-[4/3] bg-white rounded-lg border overflow-hidden flex items-center justify-center">
-        {p.main_image_url ? (
+        {p.main_image_url && !imageFailed ? (
           <img src={p.main_image_url} alt={p.nombre} className="w-full h-full object-contain p-2"
-            loading="lazy" onError={(e) => (e.currentTarget.style.display = "none")} />
+            loading="lazy" onError={() => setImageFailed(true)} />
         ) : (
           <ImageOff size={22} className="text-gray-300" />
         )}
@@ -584,6 +594,7 @@ function DealCardMini({ p, onAdd }) {
 function ProductCard({ p, onAdd, onOpenLightbox }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
 
   const hasVariants = (p.variants?.length ?? 0) > 1;
   const [selected, setSelected] = useState(() =>
@@ -596,6 +607,8 @@ function ProductCard({ p, onAdd, onOpenLightbox }) {
   const outOfStock = Number(active.stock) <= 0;
   const lowStock = !outOfStock && active.stock <= 5;
   const mainImage = active.main_image_url ?? p.main_image_url;
+  // A new mainImage (variant swap) deserves a fresh chance to load.
+  useEffect(() => { setImageFailed(false); }, [mainImage]);
   const images = active.images ?? p.images;
   const hasMultiple = (images?.length ?? 0) > 1;
 
@@ -623,10 +636,10 @@ function ProductCard({ p, onAdd, onOpenLightbox }) {
             onClick={() => mainImage && onOpenLightbox({ ...p, main_image_url: mainImage, images })}
             title="Click to enlarge"
           >
-            {mainImage ? (
+            {mainImage && !imageFailed ? (
               <img src={mainImage} alt={p.nombre}
                 className="w-full h-full object-contain p-2 hover:scale-105 transition-transform duration-200" loading="lazy"
-                onError={(e) => { e.currentTarget.style.display = "none"; }} />
+                onError={() => setImageFailed(true)} />
             ) : (
               <ImageOff size={22} className="text-gray-300" />
             )}
