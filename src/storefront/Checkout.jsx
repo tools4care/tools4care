@@ -276,7 +276,10 @@ function calcShipping(methodKey, subtotal, freeShippingOverride = false, setting
   if (freeShippingOverride) return 0;
   if (methodKey === "pickup") return 0;
   if (methodKey === "express") return Number(settings.express_fee || 0);
-  if (methodKey === "local") return localDeliveryQuote(distanceMiles, settings).fee ?? Number(settings.zone_30_50_fee || 0);
+  if (methodKey === "local") {
+    if (subtotal >= Number(settings.local_delivery_free_threshold || 0)) return 0;
+    return localDeliveryQuote(distanceMiles, settings).fee ?? Number(settings.zone_30_50_fee || 0);
+  }
   return subtotal >= Number(settings.standard_free_threshold) ? 0 : Number(settings.standard_fee || 0);
 }
 
@@ -735,7 +738,7 @@ export default function Checkout() {
                 {[
                   ...(shippingSettings.pickup_enabled ? [{ key: "pickup", label: "Pickup in store", note: "Free" }] : []),
                   { key: "standard", label: "Standard (3–7 days)", note: `Free over $${fmt(shippingSettings.standard_free_threshold)}` },
-                  ...(shippingSettings.local_delivery_enabled ? [{ key: "local", label: "Local delivery", note: distanceMiles == null ? (zipLookupLoading ? "Checking ZIP…" : "Enter ZIP for distance") : `${distanceMiles.toFixed(1)} mi from ${shippingSettings.origin_name}` }] : []),
+                  ...(shippingSettings.local_delivery_enabled ? [{ key: "local", label: "Local delivery", note: subAfterDiscount >= Number(shippingSettings.local_delivery_free_threshold || 0) ? `Free over $${fmt(shippingSettings.local_delivery_free_threshold)}` : distanceMiles == null ? (zipLookupLoading ? "Checking ZIP…" : "Enter ZIP for distance") : `${distanceMiles.toFixed(1)} mi from ${shippingSettings.origin_name}` }] : []),
                   { key: "express", label: "Express (1–2 days)", note: null },
                 ].map((m) => {
                   const localUnavailable = m.key === "local" && distanceMiles == null;

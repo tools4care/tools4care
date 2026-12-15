@@ -38,7 +38,7 @@ const DEFAULT_SHIPPING_SETTINGS = {
   origin_lat: 42.5195, origin_lng: -70.8967, free_delivery_radius_miles: 30,
   local_delivery_fee: 0, zone_30_50_fee: 9.99, zone_50_100_fee: 14.99,
   outside_zone_fee: 19.99, standard_fee: 6.99, standard_free_threshold: 75,
-  express_fee: 14.99,
+  local_delivery_free_threshold: 75, express_fee: 14.99,
 };
 
 function normalizeShippingSettings(row: any) {
@@ -276,7 +276,8 @@ Deno.serve(async (req) => {
     else if (shippingMethodKey === "express") shippingCost = shippingSettings.express_fee;
     else if (shippingMethodKey === "standard") shippingCost = subAfterDiscount >= shippingSettings.standard_free_threshold ? 0 : shippingSettings.standard_fee;
     else if (shippingMethodKey === "local") {
-      if (distanceMiles == null) shippingCost = shippingSettings.zone_30_50_fee;
+      if (subAfterDiscount >= shippingSettings.local_delivery_free_threshold) shippingCost = 0;
+      else if (distanceMiles == null) shippingCost = shippingSettings.zone_30_50_fee;
       else if (distanceMiles <= shippingSettings.free_delivery_radius_miles) shippingCost = shippingSettings.local_delivery_fee;
       else if (distanceMiles <= 50) shippingCost = shippingSettings.zone_30_50_fee;
       else if (distanceMiles <= 100) shippingCost = shippingSettings.zone_50_100_fee;
