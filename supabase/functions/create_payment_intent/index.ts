@@ -86,10 +86,12 @@ const STATE_TAX: Record<string, number> = {
   DC: 0.0600, PR: 0.1050,
 };
 
-const LOCAL_CODES: Record<string, { type: "percent" | "amount" | "free_shipping"; value: number }> = {
+const LOCAL_CODES: Record<string, { type: "percent" | "amount" | "free_shipping"; value: number; expiresAt?: string }> = {
   SAVE10: { type: "percent", value: 10 },
   WELCOME5: { type: "amount", value: 5 },
-  FREESHIP: { type: "free_shipping", value: 0 },
+  // Launch-week promo — free shipping for the store's first week (launched
+  // 2026-12-15). Remove the expiresAt once Edwin decides whether to keep it.
+  FREESHIP: { type: "free_shipping", value: 0, expiresAt: "2026-12-22T23:59:59-05:00" },
 };
 
 const MIN_PAYMENT_CENTS = 50;
@@ -137,6 +139,7 @@ async function resolvePromoServer(admin: any, codeInput: string) {
 
   const local = LOCAL_CODES[code];
   if (!local) return null;
+  if (local.expiresAt && new Date(local.expiresAt).getTime() < Date.now()) return null;
   return { code, type: local.type, value: Number(local.value || 0), freeShipping: local.type === "free_shipping" };
 }
 
