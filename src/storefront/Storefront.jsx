@@ -591,7 +591,7 @@ function DealCardMini({ p, onAdd }) {
 }
 
 /* ─── Product Card — FUERA de Storefront para evitar re-creación en cada render ─── */
-function ProductCard({ p, onAdd, onOpenLightbox }) {
+function ProductCard({ p, onAdd, onOpenLightbox, isNew }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
@@ -644,10 +644,19 @@ function ProductCard({ p, onAdd, onOpenLightbox }) {
               <ImageOff size={22} className="text-gray-300" />
             )}
           </div>
-          {(hasOffer || p.is_deal) && (
-            <span className="absolute top-2 left-2 text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 font-medium">
-              {p.deal_badge || "Deal"}
-            </span>
+          {(isNew || hasOffer || p.is_deal) && (
+            <div className="absolute top-2 left-2 flex flex-col items-start gap-1">
+              {isNew && (
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500 text-white border border-emerald-600 font-bold shadow-sm">
+                  ✨ New
+                </span>
+              )}
+              {(hasOffer || p.is_deal) && (
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200 font-medium">
+                  {p.deal_badge || "Deal"}
+                </span>
+              )}
+            </div>
           )}
           {outOfStock ? (
             <span className="absolute top-2 right-2 text-[10px] px-1.5 py-0.5 rounded-full bg-gray-200 text-gray-600 border border-gray-300 font-medium">
@@ -927,7 +936,7 @@ export default function Storefront() {
         for (let i = 0; i < ids.length; i += 150) {
           const { data, error } = await supabase
             .from("online_product_meta")
-            .select("producto_id, price_online, descripcion, visible_online, is_deal, deal_starts_at, deal_ends_at, deal_badge, deal_priority, variant_group_id, variant_label, variant_axis")
+            .select("producto_id, price_online, descripcion, visible_online, is_deal, deal_starts_at, deal_ends_at, deal_badge, deal_priority, variant_group_id, variant_label, variant_axis, meta_updated_at")
             .eq("visible_online", true)
             .in("producto_id", ids.slice(i, i + 150));
           if (error) throw error;
@@ -987,6 +996,7 @@ export default function Storefront() {
             variant_group_id: m.variant_group_id || null,
             variant_label: m.variant_label || "",
             variant_axis: m.variant_axis || "Option",
+            meta_updated_at: m.meta_updated_at || null,
           };
         })
         // Grouped variants (colors/sizes of the same item) stay visible even when
@@ -1134,6 +1144,20 @@ export default function Storefront() {
     return pick.slice(0, 8);
   }, [allRows]);
 
+  // "New Arrivals" — products published online in the last 14 days
+  const NEW_ARRIVAL_DAYS = 14;
+  const newArrivals = useMemo(() => {
+    const cutoff = Date.now() - NEW_ARRIVAL_DAYS * 24 * 60 * 60 * 1000;
+    return allRows
+      .filter((p) => p.meta_updated_at && new Date(p.meta_updated_at).getTime() >= cutoff)
+      .sort((a, b) => new Date(b.meta_updated_at).getTime() - new Date(a.meta_updated_at).getTime())
+      .slice(0, 8);
+  }, [allRows]);
+  const isNewArrival = useCallback(
+    (p) => !!p.meta_updated_at && new Date(p.meta_updated_at).getTime() >= Date.now() - NEW_ARRIVAL_DAYS * 24 * 60 * 60 * 1000,
+    []
+  );
+
   // "The Rack" — máquinas usadas/reacondicionadas/devoluciones (deal_badge = "OUTLET")
   const rackItems = useMemo(() =>
     allRows.filter((p) => p.is_deal && (p.deal_badge || "").toUpperCase() === "OUTLET")
@@ -1150,7 +1174,7 @@ export default function Storefront() {
   const logoUrl = settings?.logo_url || null;
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-16 sm:pb-0">
+    <div className="min-h-screen bg-gray-50 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
       {/* Lightbox */}
       {lightbox && (
         <ImageLightbox
@@ -1277,6 +1301,29 @@ export default function Storefront() {
         </div>
       </section>
 
+      {/* NEW ARRIVALS */}
+      {newArrivals.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 pt-8">
+          <div className="flex items-end justify-between mb-4">
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              <span className="w-1.5 h-6 rounded-full bg-gradient-to-b from-emerald-500 to-teal-600" />
+              <span className="inline-flex items-center gap-1.5">
+                ✨ New arrivals
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-bold uppercase tracking-wide">
+                  Just added
+                </span>
+              </span>
+            </h2>
+            <a href="#catalog" className="text-sm text-blue-600 hover:underline">See full catalog →</a>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            {newArrivals.map((p) => (
+              <ProductCard key={p.id} p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} isNew />
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* DEALS */}
       <section ref={offersRef} className="max-w-7xl mx-auto px-4 py-8">
         <div className="flex items-end justify-between mb-4">
@@ -1292,7 +1339,7 @@ export default function Storefront() {
           </div>
         ) : deals.length ? (
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {deals.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} />)}
+            {deals.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} isNew={isNewArrival(p)} />)}
           </div>
         ) : (
           <div className="text-gray-500">No deals yet.</div>
@@ -1339,32 +1386,13 @@ export default function Storefront() {
                   <div className="absolute top-2 left-2 z-10 bg-gray-900 text-yellow-400 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide shadow-lg">
                     🏷️ The Rack
                   </div>
-                  <ProductCard p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} />
+                  <ProductCard p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} isNew={isNewArrival(p)} />
                 </div>
               ))}
             </div>
           )}
         </section>
       )}
-
-      {/* NEW ARRIVALS */}
-      <section className="max-w-7xl mx-auto px-4 pb-2">
-        <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
-          <span className="w-1.5 h-6 rounded-full bg-gradient-to-b from-emerald-500 to-teal-600" />
-          New arrivals
-        </h2>
-        {loading ? (
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {Array.from({ length: 8 }).map((_, i) => <SkeletonCard key={i} />)}
-          </div>
-        ) : allRows.length ? (
-          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {allRows.slice(0, 12).map((p) => <ProductCard key={p.id} p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} />)}
-          </div>
-        ) : (
-          <div className="text-gray-500">Nothing new for now.</div>
-        )}
-      </section>
 
       {/* SUBSCRIPTION BOXES */}
       <section id="subscriptions" className="max-w-7xl mx-auto px-4 py-10">
@@ -1540,7 +1568,7 @@ export default function Storefront() {
                 id={`product-${p.id}`}
                 className={`rounded-xl transition-shadow duration-700 ${highlightId === p.id ? "ring-4 ring-blue-400 ring-offset-2" : ""}`}
               >
-                <ProductCard p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} />
+                <ProductCard p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} isNew={isNewArrival(p)} />
               </div>
             ))}
           </div>
@@ -1570,7 +1598,10 @@ export default function Storefront() {
       )}
 
       {/* Mobile bottom bar */}
-      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t shadow-sm">
+      <nav
+        className="sm:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t shadow-sm"
+        style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      >
         <div className="flex justify-around items-center py-2">
           <button className="flex flex-col items-center text-xs gap-0.5" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
             <Home size={21} />
