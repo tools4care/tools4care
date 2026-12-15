@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isCodeLikeSearch, scoreProductRow } from "./productSearch";
+import { exactCodeMatches, hasExactCodeMatch, isCodeLikeSearch, scoreProductRow } from "./productSearch";
 
 describe("isCodeLikeSearch", () => {
   it("does not treat a brand/product name with one incidental digit as a barcode", () => {
@@ -27,5 +27,31 @@ describe("isCodeLikeSearch", () => {
     expect(scoreProductRow(unrelated, "fx3")).toBe(null);
     expect(scoreProductRow(unrelated, "level 3")).toBe(null);
     expect(scoreProductRow({ productos: { codigo: "L3-001", nombre: "Level 3 Styling Gel", marca: "Level 3" } }, "level 3")).not.toBe(null);
+  });
+});
+
+describe("exactCodeMatches", () => {
+  it("returns every row sharing the same code, not just the first one", () => {
+    // Same barcode printed on two different products (generic/import items)
+    // must never be silently collapsed to a single match.
+    const rows = [
+      { producto_id: "a", codigo: "6820251029018", nombre: "CARBON COM" },
+      { producto_id: "b", codigo: "6820251029018", nombre: "NANO SPRAY MACHINE F8" },
+      { producto_id: "c", codigo: "000000000111", nombre: "Unrelated" },
+    ];
+    const matches = exactCodeMatches(rows, "6820251029018");
+    expect(matches.map((r) => r.producto_id)).toEqual(["a", "b"]);
+    expect(hasExactCodeMatch(rows, "6820251029018")).toBe(true);
+  });
+
+  it("returns a single-item array when only one product has the code", () => {
+    const rows = [{ producto_id: "a", codigo: "123456789012", nombre: "Solo" }];
+    expect(exactCodeMatches(rows, "123456789012")).toHaveLength(1);
+  });
+
+  it("returns an empty array when nothing matches", () => {
+    const rows = [{ producto_id: "a", codigo: "123456789012", nombre: "Solo" }];
+    expect(exactCodeMatches(rows, "999999999999")).toEqual([]);
+    expect(hasExactCodeMatch(rows, "999999999999")).toBe(false);
   });
 });

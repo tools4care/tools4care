@@ -124,7 +124,14 @@ export function filterProductRowsLocal(rows, term, options = {}) {
     .map((item) => item.row);
 }
 
-export function hasExactCodeMatch(rows, term) {
+// Same barcode can legitimately be printed on two+ different products (common
+// with generic/import items) — a caller that auto-adds "the" exact match must
+// first check how many there are, never just grab the first one.
+export function exactCodeMatches(rows, term) {
   const variants = barcodeVariants(term);
-  return (rows || []).some((row) => variants.includes(productCode(row)));
+  return (rows || []).filter((row) => variants.includes(productCode(row)));
+}
+
+export function hasExactCodeMatch(rows, term) {
+  return exactCodeMatches(rows, term).length > 0;
 }
