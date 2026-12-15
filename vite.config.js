@@ -34,6 +34,13 @@ export default defineConfig({
           // Giving it its own tiny chunk decouples it from that.
           if (id === '\0vite/preload-helper.js') return 'vite-helpers';
           if (id.includes('node_modules')) {
+            // Sentry (core + tracing + session replay) is one of the
+            // heaviest deps here. src/sentry.js loads it via a dynamic
+            // import() specifically so it downloads in its own chunk,
+            // after the initial render, instead of blocking it — but that
+            // only works if it isn't swept into whichever chunk other,
+            // synchronously-needed vendor code lands in.
+            if (id.includes('@sentry')) return 'sentry';
             if (id.includes('recharts') || id.includes('d3-') || id.includes('victory')) return 'charts';
             if (id.includes('@supabase')) return 'supabase';
             if (id.includes('lucide')) return 'icons';

@@ -1,4 +1,10 @@
-import * as Sentry from "@sentry/react";
+// Sentry's SDK (core + browser tracing + session replay) is one of the
+// heaviest dependencies in this app — bundling it statically pulled it into
+// the main vendor chunk, so every visitor (including anonymous storefront
+// shoppers) downloaded it before the app could even render. Loading it with
+// a dynamic import() gives it its own chunk that fetches in the background
+// after the initial paint, instead of blocking it.
+let Sentry = null;
 
 const dsn = import.meta.env.VITE_SENTRY_DSN;
 const sentryEnabled = Boolean(dsn) && import.meta.env.MODE !== "test";
@@ -18,32 +24,35 @@ function isExpectedAbort(event, hint) {
   return name === "AbortError" || message.includes("signal is aborted") || message.includes("the operation was aborted");
 }
 
-export function initSentry() {
+export async function initSentry() {
   if (!sentryEnabled) return;
+
+  Sentry = await import("@sentry/react");
+
+  // The public storefront doesn't need session replay — it's the heaviest
+  // part of the SDK and isn't worth the extra download for an anonymous
+  // shopper's page; the POS (used internally) keeps full tracing + replay.
+  const isStorefront = typeof window !== "undefined" && /^\/(store|checkout|auth\/callback)/.test(window.location.pathname);
 
   Sentry.init({
     dsn,
     environment: import.meta.env.VITE_SENTRY_ENVIRONMENT || import.meta.env.MODE,
     release: import.meta.env.VITE_SENTRY_RELEASE,
-    integrations: [
-      Sentry.browserTracingIntegration(),
-      Sentry.replayIntegration({
-        maskAllText: true,
-        blockAllMedia: true,
-      }),
-    ],
+    integrations: isStorefront
+      ? [Sentry.browserTracingIntegration()]
+      : [Sentry.browserTracingIntegration(), Sentry.replayIntegration({ maskAllText: true, blockAllMedia: true })],
     beforeSend(event, hint) {
       if (isExpectedAbort(event, hint)) return null;
       return event;
     },
     tracesSampleRate: numberEnv("VITE_SENTRY_TRACES_SAMPLE_RATE", 0.1),
-    replaysSessionSampleRate: numberEnv("VITE_SENTRY_REPLAYS_SESSION_SAMPLE_RATE", 0),
-    replaysOnErrorSampleRate: numberEnv("VITE_SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE", 1),
+    replaysSessionSampleRate: isStorefront ? 0 : numberEnv("VITE_SENTRY_REPLAYS_SESSION_SAMPLE_RATE", 0),
+    replaysOnErrorSampleRate: isStorefront ? 0 : numberEnv("VITE_SENTRY_REPLAYS_ON_ERROR_SAMPLE_RATE", 1),
   });
 }
 
 export function identifySentryUser(usuario) {
-  if (!sentryEnabled) return;
+  if (!Sentry) return;
 
   if (!usuario) {
     Sentry.setUser(null);
@@ -60,7 +69,7 @@ export function identifySentryUser(usuario) {
 }
 
 export function setSentryVan(van) {
-  if (!sentryEnabled) return;
+  if (!Sentry) return;
 
   if (!van) {
     Sentry.setContext("van", null);
@@ -76,4 +85,10 @@ export function setSentryVan(van) {
   Sentry.setTag("van_id", van.id);
 }
 
-export const SentryErrorBoundary = Sentry.ErrorBoundary;
+// For the root error boundary — a React render error reported straight to
+// Sentry if the SDK has finished loading by then; a no-op otherwise rather
+// than blocking the fallback UI on it.
+export function captureException(error, context) {
+  if (!Sentry) return;
+  Sentry.captureException(error, context);
+}

@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
-import { initSentry, SentryErrorBoundary } from "./sentry";
+import { initSentry, captureException } from "./sentry";
 import { lazyRetry } from "./lib/lazyRetry";
 
 import { UsuarioProvider } from "./UsuarioContext";
@@ -58,9 +58,25 @@ const AppErrorFallback = () => (
   </div>
 );
 
+// Plain root error boundary — deliberately not Sentry's own (that would
+// force the Sentry SDK back into the main bundle); it forwards the error to
+// Sentry itself once that's loaded (see ./sentry.js) instead.
+class ErrorBoundary extends React.Component {
+  state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+  componentDidCatch(error, info) {
+    captureException(error, { extra: info });
+  }
+  render() {
+    return this.state.hasError ? this.props.fallback : this.props.children;
+  }
+}
+
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <SentryErrorBoundary fallback={<AppErrorFallback />}>
+    <ErrorBoundary fallback={<AppErrorFallback />}>
       <BrowserRouter>
         <Routes>
         {/* ─── Rutas públicas del storefront ───────────────────────────
@@ -148,7 +164,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       </BrowserRouter>
       <Analytics />
       <SpeedInsights />
-    </SentryErrorBoundary>
+    </ErrorBoundary>
   </React.StrictMode>
 );
 
