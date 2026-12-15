@@ -1013,8 +1013,6 @@ function ExpressCheckout({ onPaid, onAvailabilityChange }) {
   const stripe = useStripe();
   const elements = useElements();
   const [error, setError] = useState("");
-  const [debugInfo, setDebugInfo] = useState(null);
-  const showDebug = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("xcdebug");
 
   const handleConfirm = async () => {
     if (!stripe || !elements) return;
@@ -1039,18 +1037,12 @@ function ExpressCheckout({ onPaid, onAvailabilityChange }) {
   const handleReady = (event) => {
     const methods = event?.availablePaymentMethods || {};
     onAvailabilityChange?.(Object.values(methods).some(Boolean));
-    if (showDebug) setDebugInfo(JSON.stringify(methods, null, 2));
   };
 
   return (
     <div className="w-full min-w-0 overflow-hidden">
-      <ExpressCheckoutElement onConfirm={handleConfirm} onReady={handleReady} onLoadError={(e) => showDebug && setDebugInfo("loadError: " + JSON.stringify(e))} />
+      <ExpressCheckoutElement onConfirm={handleConfirm} onReady={handleReady} />
       {error && <div className="mt-2 p-2 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
-      {showDebug && (
-        <pre className="mt-2 p-2 bg-gray-900 text-green-400 rounded text-xs overflow-auto">
-          availablePaymentMethods: {debugInfo === null ? "(onReady not fired yet)" : debugInfo}
-        </pre>
-      )}
     </div>
   );
 }
