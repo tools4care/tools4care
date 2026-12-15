@@ -16,6 +16,7 @@ import {
   Minus,
   Check,
   Loader2,
+  Share2,
 } from "lucide-react";
 import {
   addToCart,
@@ -86,6 +87,12 @@ function fmtPrice(n, currency = "USD") {
 
 const norm = (s = "") =>
   String(s || "").normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+
+// Shareable direct link to a single product — ?p=<codigo> is read back on
+// load in Storefront() to jump straight to that product.
+function productLinkUrl(codigo) {
+  return `${window.location.origin}/store?p=${encodeURIComponent(codigo)}`;
+}
 
 /* ─── Image Lightbox con carrusel ─── */
 function ImageLightbox({ images, startIndex = 0, onClose }) {
@@ -595,6 +602,7 @@ function ProductCard({ p, onAdd, onOpenLightbox, isNew }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
 
   const hasVariants = (p.variants?.length ?? 0) > 1;
   const [selected, setSelected] = useState(() =>
@@ -624,6 +632,20 @@ function ProductCard({ p, onAdd, onOpenLightbox, isNew }) {
     } finally {
       setAdding(false);
     }
+  }
+
+  async function doCopyLink() {
+    const code = active.codigo ?? p.codigo;
+    if (!code) return;
+    const url = productLinkUrl(code);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      window.prompt("Copy this link:", url);
+      return;
+    }
+    setLinkCopied(true);
+    setTimeout(() => setLinkCopied(false), 2000);
   }
 
   return (
@@ -667,6 +689,16 @@ function ProductCard({ p, onAdd, onOpenLightbox, isNew }) {
               {active.stock} left
             </span>
           )}
+          {/* Copiar enlace directo al producto */}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); doCopyLink(); }}
+            title="Copy direct link to this product"
+            className="absolute bottom-2 left-2 flex items-center gap-1 text-[10px] px-1.5 py-1 rounded-full bg-black/50 text-white font-medium hover:bg-black/70 transition-colors"
+          >
+            {linkCopied ? <Check size={11} /> : <Share2 size={11} />}
+            {linkCopied && <span>Link copied</span>}
+          </button>
           {/* Indicador de múltiples fotos */}
           {hasMultiple && (
             <span className="absolute bottom-2 right-2 flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-black/50 text-white font-medium">
@@ -1066,6 +1098,24 @@ export default function Storefront() {
       if (channel) supabase.removeChannel(channel);
     };
   }, []);
+
+  // Deep link: /store?p=<codigo> jumps straight to that product once the
+  // catalog has loaded. Runs once per page load — later catalog refreshes
+  // (realtime) must not re-trigger the jump.
+  const deepLinkAppliedRef = useRef(false);
+  useEffect(() => {
+    if (deepLinkAppliedRef.current || loading || !allRows.length) return;
+    const code = new URLSearchParams(window.location.search).get("p");
+    deepLinkAppliedRef.current = true;
+    if (!code) return;
+    const target = allRows.find((p) => norm(p.codigo) === norm(code));
+    if (!target) return;
+    setQ("");
+    setBrand("all");
+    setMinPrice("");
+    setMaxPrice("");
+    setPendingScrollId(target.id);
+  }, [allRows, loading]);
 
   // filtros/sort locales
   useEffect(() => {
