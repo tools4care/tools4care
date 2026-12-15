@@ -834,6 +834,10 @@ export default function Storefront() {
     const imgs = p.images?.length ? p.images : (p.main_image_url ? [p.main_image_url] : []);
     if (!imgs.length) return;
     setLightbox({ images: imgs, idx: startIdx, codigo: p.codigo || null });
+    // Scroll/highlight the card behind the viewer too, so closing it (or
+    // opening this same link fresh) never leaves the visitor stranded at
+    // the top of the page — the product's own card is right there.
+    if (p.id) setPendingScrollId(p.id);
     if (p.codigo && new URLSearchParams(window.location.search).get("p") !== p.codigo) {
       window.history.pushState({ p: p.codigo }, "", productLinkUrl(p.codigo));
     }
@@ -856,6 +860,7 @@ export default function Storefront() {
       if (!target) { setLightbox(null); return; }
       const imgs = target.images?.length ? target.images : (target.main_image_url ? [target.main_image_url] : []);
       setLightbox(imgs.length ? { images: imgs, idx: 0, codigo: target.codigo } : null);
+      setPendingScrollId(target.id);
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -1115,17 +1120,17 @@ export default function Storefront() {
     const target = allRows.find((p) => norm(p.codigo) === norm(code));
     if (!target) return;
     const imgs = target.images?.length ? target.images : (target.main_image_url ? [target.main_image_url] : []);
-    if (imgs.length) {
-      setLightbox({ images: imgs, idx: 0, codigo: target.codigo });
-      return;
-    }
-    // No photo to show in the detail viewer — fall back to scrolling to
-    // and highlighting the card instead.
     setQ("");
     setBrand("all");
     setMinPrice("");
     setMaxPrice("");
     setPendingScrollId(target.id);
+    if (imgs.length) {
+      setLightbox({ images: imgs, idx: 0, codigo: target.codigo });
+    }
+    // Scrolling/highlighting the card happens either way — if there's no
+    // photo, that's the whole "detail view"; if there is, it's what's left
+    // once the viewer is closed, so the visitor never loses the product.
   }, [allRows, loading]);
 
   // filtros/sort locales
