@@ -198,6 +198,85 @@ function ImageLightbox({ images, startIndex = 0, onClose }) {
   );
 }
 
+/* ─── Quick view — centered product detail, opened by a shared /store?p=<codigo> link ─── */
+function ProductQuickView({ p, onAdd, onClose }) {
+  const [adding, setAdding] = useState(false);
+  const [added, setAdded] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+
+  const price = Number(p.price_online ?? p.price_base ?? p.price ?? 0);
+  const hasOffer = p.price_online != null && p.price_base != null && Number(p.price_online) < Number(p.price_base);
+  const outOfStock = Number(p.stock) <= 0;
+  const mainImage = p.main_image_url;
+
+  async function doAdd() {
+    if (adding || outOfStock) return;
+    setAdding(true);
+    try {
+      await onAdd(p, 1);
+      setAdded(true);
+      setTimeout(() => setAdded(false), 2000);
+    } catch (e) {
+      alert(String(e?.message || "Could not add to cart."));
+    } finally {
+      setAdding(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-[300] bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+      <div
+        className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden relative animate-[heroIn_0.2s_ease-out]"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <button
+          onClick={onClose}
+          aria-label="Close"
+          className="absolute top-3 right-3 z-10 w-9 h-9 rounded-full bg-white/90 hover:bg-white shadow flex items-center justify-center text-gray-600"
+        >
+          <X size={18} />
+        </button>
+        <div className="aspect-square bg-white border-b flex items-center justify-center">
+          {mainImage && !imageFailed ? (
+            <img src={mainImage} alt={p.nombre} className="w-full h-full object-contain p-4" onError={() => setImageFailed(true)} />
+          ) : (
+            <ImageOff size={32} className="text-gray-300" />
+          )}
+        </div>
+        <div className="p-5">
+          <div className="font-bold text-lg text-gray-900">{p.nombre}</div>
+          {p.marca && <div className="text-sm text-gray-500">{p.marca}</div>}
+          {p.descripcion && <div className="mt-2 text-sm text-gray-600">{p.descripcion}</div>}
+          <div className="mt-3 flex items-baseline gap-2">
+            <span className="text-2xl font-bold text-gray-900">{fmtPrice(price)}</span>
+            {hasOffer && <span className="text-sm text-gray-400 line-through">{fmtPrice(p.price_base)}</span>}
+          </div>
+          <div className="mt-1 text-sm">
+            {outOfStock ? (
+              <span className="text-gray-500">Out of stock</span>
+            ) : (
+              <span className="text-emerald-600 font-medium">{p.stock} in stock</span>
+            )}
+          </div>
+          <button
+            disabled={adding || outOfStock}
+            onClick={doAdd}
+            className={`mt-4 w-full rounded-xl px-4 py-3 font-bold shadow-sm transition-all active:scale-95 ${
+              outOfStock
+                ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                : added
+                ? "bg-emerald-600 text-white"
+                : "bg-blue-600 text-white hover:bg-blue-700"
+            }`}
+          >
+            {outOfStock ? "Out of stock" : added ? "Added ✓" : adding ? "Adding…" : "Add to cart"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /* ─── Toast flotante ─── */
 /* ─── Search overlay — command-palette style live product search ─── */
 function SearchOverlay({ open, onClose, products, suggestions = [], onAdd, onSelect }) {
@@ -830,6 +909,23 @@ export default function Storefront() {
   // returns to the plain /store URL.
   const [lightbox, setLightbox] = useState(null); // { images: [], idx: 0, codigo }
 
+  // Quick view — centered modal with the product's own info (photo, price,
+  // stock, Add to cart). This is what a shared /store?p=<codigo> link opens
+  // to, so the recipient lands on that one product, not the whole catalog.
+  const [quickView, setQuickView] = useState(null); // product row
+
+  const openQuickView = useCallback((p) => {
+    setQuickView(p);
+    setPendingScrollId(p.id);
+  }, []);
+
+  const closeQuickView = useCallback(() => {
+    setQuickView(null);
+    if (new URLSearchParams(window.location.search).get("p")) {
+      window.history.replaceState(null, "", "/store");
+    }
+  }, []);
+
   const handleOpenLightbox = useCallback((p, startIdx = 0) => {
     const imgs = p.images?.length ? p.images : (p.main_image_url ? [p.main_image_url] : []);
     if (!imgs.length) return;
@@ -851,20 +947,20 @@ export default function Storefront() {
   }, []);
 
   // Back/forward support: navigating to a product URL via browser history
-  // (not a click in this page) must jump to that product's card to match —
-  // same as the initial deep-link load, the photo viewer never auto-opens.
+  // (not a click in this page) must open that product's quick view to
+  // match — same as the initial deep-link load.
   useEffect(() => {
     function onPopState() {
       setLightbox(null);
       const code = new URLSearchParams(window.location.search).get("p");
-      if (!code) return;
+      if (!code) { setQuickView(null); return; }
       const target = allRows.find((p) => norm(p.codigo) === norm(code));
-      if (!target) return;
-      setPendingScrollId(target.id);
+      if (!target) { setQuickView(null); return; }
+      openQuickView(target);
     }
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
-  }, [allRows]);
+  }, [allRows, openQuickView]);
 
   // Toast notifications
   const [toasts, setToasts] = useState([]);
@@ -1106,13 +1202,12 @@ export default function Storefront() {
     };
   }, []);
 
-  // Deep link: /store?p=<codigo> jumps straight to that product's own card
-  // once the catalog has loaded (the URL is already correct — no pushState
-  // here) — it does NOT pop the photo viewer open; the card itself (name,
-  // price, stock, Add to cart) is the destination. An unmatched/missing
-  // code, or a product that isn't visible online, just falls through to a
-  // normal store load. Runs once per page load — later catalog refreshes
-  // (realtime) must not re-trigger this.
+  // Deep link: /store?p=<codigo> opens straight to that product's quick
+  // view (centered, with its own photo/price/stock/Add to cart) once the
+  // catalog has loaded (the URL is already correct — no pushState here).
+  // An unmatched/missing code, or a product that isn't visible online,
+  // just falls through to a normal store load. Runs once per page load —
+  // later catalog refreshes (realtime) must not re-trigger this.
   const deepLinkAppliedRef = useRef(false);
   useEffect(() => {
     if (deepLinkAppliedRef.current || loading || !allRows.length) return;
@@ -1125,8 +1220,8 @@ export default function Storefront() {
     setBrand("all");
     setMinPrice("");
     setMaxPrice("");
-    setPendingScrollId(target.id);
-  }, [allRows, loading]);
+    openQuickView(target);
+  }, [allRows, loading, openQuickView]);
 
   // filtros/sort locales
   useEffect(() => {
@@ -1243,6 +1338,11 @@ export default function Storefront() {
           startIndex={lightbox.idx}
           onClose={handleCloseLightbox}
         />
+      )}
+
+      {/* Quick view — opened by a shared product link */}
+      {quickView && (
+        <ProductQuickView p={quickView} onAdd={handleAdd} onClose={closeQuickView} />
       )}
 
       {/* Toast */}
