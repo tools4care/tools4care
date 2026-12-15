@@ -389,23 +389,22 @@ function SearchOverlay({ open, onClose, products, suggestions = [], onAdd, onSel
 
 function AddedToast({ toasts, onViewCart }) {
   return (
-    <div className="fixed top-4 right-4 z-[200] flex flex-col gap-2 pointer-events-none">
+    <div className="fixed top-4 left-1/2 -translate-x-1/2 sm:left-auto sm:right-4 sm:translate-x-0 z-[200] flex flex-col gap-2 pointer-events-none w-[calc(100%-2rem)] sm:w-auto max-w-sm">
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="flex items-center gap-3 bg-gray-900 text-white pl-4 pr-2 py-2.5 rounded-2xl shadow-xl text-sm font-medium
-                     pointer-events-auto animate-[slideIn_0.25s_ease-out]"
-          style={{ animation: "slideIn 0.25s ease-out" }}
+          className="flex items-center gap-3 bg-emerald-600 text-white pl-4 pr-2.5 py-3 rounded-2xl shadow-2xl ring-4 ring-emerald-500/20 text-base font-bold
+                     pointer-events-auto"
+          style={{ animation: "toastPop 0.3s cubic-bezier(0.34,1.56,0.64,1)" }}
         >
-          <span className="shrink-0 flex items-center justify-center w-5 h-5 rounded-full bg-emerald-400/20 text-emerald-400">
-            <Check size={13} strokeWidth={3} />
+          <span className="shrink-0 flex items-center justify-center w-7 h-7 rounded-full bg-white/20 text-white">
+            <Check size={18} strokeWidth={3.5} />
           </span>
-          <span className="truncate max-w-[160px]">{t.name}</span>
-          <span className="text-gray-400 text-xs hidden sm:inline shrink-0">added</span>
+          <span className="truncate flex-1">{t.name} added!</span>
           <button
             type="button"
             onClick={onViewCart}
-            className="shrink-0 text-xs font-bold text-blue-300 hover:text-blue-200 px-2 py-1 rounded-lg hover:bg-white/10 transition-colors"
+            className="shrink-0 text-sm font-black text-white bg-white/15 hover:bg-white/25 px-3 py-1.5 rounded-xl transition-colors"
           >
             View cart →
           </button>
@@ -898,7 +897,7 @@ export default function Storefront() {
   function showToast(name) {
     const id = ++toastIdRef.current;
     setToasts((prev) => [...prev, { id, name }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 2500);
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3200);
   }
 
   function bumpCart() {
@@ -1740,9 +1739,10 @@ export default function Storefront() {
 
       {/* Keyframes para el toast y el hero */}
       <style>{`
-        @keyframes slideIn {
-          from { opacity: 0; transform: translateY(-12px) scale(0.95); }
-          to   { opacity: 1; transform: translateY(0)    scale(1);    }
+        @keyframes toastPop {
+          0%   { opacity: 0; transform: translateY(-16px) scale(0.9); }
+          60%  { opacity: 1; transform: translateY(2px)   scale(1.03); }
+          100% { opacity: 1; transform: translateY(0)     scale(1);    }
         }
         @keyframes heroIn {
           from { opacity: 0; transform: translateY(8px); }
