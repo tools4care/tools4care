@@ -93,121 +93,25 @@ function productLinkUrl(codigo) {
   return `${window.location.origin}/store?p=${encodeURIComponent(codigo)}`;
 }
 
-/* ─── Image Lightbox con carrusel ─── */
-function ImageLightbox({ images, startIndex = 0, onClose }) {
-  const [idx, setIdx] = useState(startIndex);
-  const touchStartX = useRef(null);
-
-  // sync startIndex cuando cambia
-  useEffect(() => setIdx(startIndex), [startIndex]);
-
-  useEffect(() => {
-    function onKey(e) {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight") setIdx((i) => (i + 1) % images.length);
-      if (e.key === "ArrowLeft")  setIdx((i) => (i - 1 + images.length) % images.length);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [images.length, onClose]);
-
-  if (!images.length) return null;
-
-  const prev = () => setIdx((i) => (i - 1 + images.length) % images.length);
-  const next = () => setIdx((i) => (i + 1) % images.length);
-
-  return (
-    <div
-      className="fixed inset-0 z-[300] bg-black/90 flex flex-col items-center justify-center"
-      onClick={onClose}
-    >
-      {/* Cerrar */}
-      <button
-        className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors z-10"
-        onClick={onClose}
-        aria-label="Close"
-      ><X size={20} /></button>
-
-      {/* Contador */}
-      {images.length > 1 && (
-        <div className="absolute top-4 left-1/2 -translate-x-1/2 text-white/60 text-sm">
-          {idx + 1} / {images.length}
-        </div>
-      )}
-
-      {/* Imagen */}
-      <div
-        className="relative flex items-center justify-center w-full h-full px-16 py-12"
-        onClick={(e) => e.stopPropagation()}
-        onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
-        onTouchEnd={(e) => {
-          if (touchStartX.current === null) return;
-          const dx = e.changedTouches[0].clientX - touchStartX.current;
-          if (Math.abs(dx) > 40) dx < 0 ? next() : prev();
-          touchStartX.current = null;
-        }}
-      >
-        <img
-          key={images[idx]}
-          src={images[idx]}
-          alt=""
-          className="max-h-full max-w-full object-contain rounded-xl select-none"
-          style={{ animation: "fadeImg 0.18s ease" }}
-          onError={(e) => { e.currentTarget.style.opacity = "0.3"; }}
-        />
-      </div>
-
-      {/* Flechas */}
-      {images.length > 1 && (
-        <>
-          <button
-            className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
-            onClick={(e) => { e.stopPropagation(); prev(); }}
-            aria-label="Previous"
-          ><ChevronLeft size={22} /></button>
-          <button
-            className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center transition-colors"
-            onClick={(e) => { e.stopPropagation(); next(); }}
-            aria-label="Next"
-          ><ChevronRight size={22} /></button>
-        </>
-      )}
-
-      {/* Thumbnails */}
-      {images.length > 1 && (
-        <div
-          className="absolute bottom-4 left-0 right-0 flex justify-center gap-2 px-4"
-          onClick={(e) => e.stopPropagation()}
-        >
-          {images.map((url, i) => (
-            <button
-              key={i}
-              onClick={() => setIdx(i)}
-              className={`w-12 h-12 rounded-lg border-2 overflow-hidden shrink-0 transition-all ${
-                i === idx ? "border-white scale-110" : "border-white/30 opacity-60 hover:opacity-90"
-              }`}
-            >
-              <img src={url} alt="" className="w-full h-full object-contain bg-white/10" />
-            </button>
-          ))}
-        </div>
-      )}
-
-      <style>{`@keyframes fadeImg { from { opacity:0; transform:scale(0.97); } to { opacity:1; transform:scale(1); } }`}</style>
-    </div>
-  );
-}
-
-/* ─── Quick view — centered product detail, opened by a shared /store?p=<codigo> link ─── */
+/* ─── Quick view — centered product detail, opened by clicking a photo or a shared /store?p=<codigo> link ─── */
 function ProductQuickView({ p, onAdd, onClose }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
+  const [imgIdx, setImgIdx] = useState(0);
+  const touchStartX = useRef(null);
 
   const price = Number(p.price_online ?? p.price_base ?? p.price ?? 0);
   const hasOffer = p.price_online != null && p.price_base != null && Number(p.price_online) < Number(p.price_base);
   const outOfStock = Number(p.stock) <= 0;
-  const mainImage = p.main_image_url;
+  const images = p.images?.length ? p.images : (p.main_image_url ? [p.main_image_url] : []);
+  const hasMultiple = images.length > 1;
+  const mainImage = images[imgIdx] ?? null;
+
+  useEffect(() => { setImageFailed(false); }, [mainImage]);
+
+  const prevImg = () => setImgIdx((i) => (i - 1 + images.length) % images.length);
+  const nextImg = () => setImgIdx((i) => (i + 1) % images.length);
 
   async function doAdd() {
     if (adding || outOfStock) return;
@@ -236,11 +140,43 @@ function ProductQuickView({ p, onAdd, onClose }) {
         >
           <X size={18} />
         </button>
-        <div className="aspect-square bg-white border-b flex items-center justify-center">
+        <div
+          className="relative aspect-square bg-white border-b flex items-center justify-center"
+          onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
+          onTouchEnd={(e) => {
+            if (touchStartX.current === null || !hasMultiple) return;
+            const dx = e.changedTouches[0].clientX - touchStartX.current;
+            if (Math.abs(dx) > 40) dx < 0 ? nextImg() : prevImg();
+            touchStartX.current = null;
+          }}
+        >
           {mainImage && !imageFailed ? (
-            <img src={mainImage} alt={p.nombre} className="w-full h-full object-contain p-4" onError={() => setImageFailed(true)} />
+            <img key={mainImage} src={mainImage} alt={p.nombre} className="w-full h-full object-contain p-4" onError={() => setImageFailed(true)} />
           ) : (
             <ImageOff size={32} className="text-gray-300" />
+          )}
+          {hasMultiple && (
+            <>
+              <button
+                type="button"
+                onClick={prevImg}
+                aria-label="Previous photo"
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center"
+              >
+                <ChevronLeft size={16} />
+              </button>
+              <button
+                type="button"
+                onClick={nextImg}
+                aria-label="Next photo"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-black/40 hover:bg-black/60 text-white flex items-center justify-center"
+              >
+                <ChevronRight size={16} />
+              </button>
+              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[11px] px-2 py-0.5 rounded-full bg-black/50 text-white">
+                {imgIdx + 1} / {images.length}
+              </div>
+            </>
           )}
         </div>
         <div className="p-5">
@@ -676,7 +612,7 @@ function DealCardMini({ p, onAdd }) {
 }
 
 /* ─── Product Card — FUERA de Storefront para evitar re-creación en cada render ─── */
-function ProductCard({ p, onAdd, onOpenLightbox, isNew }) {
+function ProductCard({ p, onAdd, onOpenQuickView, isNew }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
@@ -714,11 +650,11 @@ function ProductCard({ p, onAdd, onOpenLightbox, isNew }) {
   return (
     <div className="bg-white rounded-xl shadow-sm border overflow-hidden flex flex-col transition-all duration-200 hover:shadow-lg hover:-translate-y-0.5 hover:border-gray-300">
       <div className="p-3 flex-1 flex flex-col">
-        {/* Imagen — clickeable para abrir lightbox */}
+        {/* Imagen — clickeable para abrir la ficha rápida */}
         <div className="relative">
           <div
             className="aspect-square bg-white rounded-xl border overflow-hidden flex items-center justify-center cursor-zoom-in"
-            onClick={() => mainImage && onOpenLightbox({ ...p, main_image_url: mainImage, images })}
+            onClick={() => mainImage && onOpenQuickView({ ...p, main_image_url: mainImage, images })}
             title="Click to enlarge"
           >
             {mainImage && !imageFailed ? (
@@ -904,12 +840,6 @@ export default function Storefront() {
   const [plans, setPlans] = useState([]);
   const [subModal, setSubModal] = useState(null); // plan seleccionado
 
-  // Lightbox — doubles as the product's "detail view": opening it for a
-  // product with a code pushes that product's shareable URL (?p=<codigo>)
-  // so the address bar is the link Edwin can copy/send as-is; closing it
-  // returns to the plain /store URL.
-  const [lightbox, setLightbox] = useState(null); // { images: [], idx: 0, codigo }
-
   // Quick view — centered modal with the product's own info (photo, price,
   // stock, Add to cart). This is what a shared /store?p=<codigo> link opens
   // to, so the recipient lands on that one product, not the whole catalog.
@@ -917,7 +847,10 @@ export default function Storefront() {
 
   const openQuickView = useCallback((p) => {
     setQuickView(p);
-    setPendingScrollId(p.id);
+    // Scroll/highlight the card behind the modal too, so closing it (or
+    // opening this same link fresh) never leaves the visitor stranded at
+    // the top of the page — the product's own card is right there.
+    if (p.id) setPendingScrollId(p.id);
   }, []);
 
   const closeQuickView = useCallback(() => {
@@ -927,32 +860,21 @@ export default function Storefront() {
     }
   }, []);
 
-  const handleOpenLightbox = useCallback((p, startIdx = 0) => {
-    const imgs = p.images?.length ? p.images : (p.main_image_url ? [p.main_image_url] : []);
-    if (!imgs.length) return;
-    setLightbox({ images: imgs, idx: startIdx, codigo: p.codigo || null });
-    // Scroll/highlight the card behind the viewer too, so closing it (or
-    // opening this same link fresh) never leaves the visitor stranded at
-    // the top of the page — the product's own card is right there.
-    if (p.id) setPendingScrollId(p.id);
+  // Clicking a product's photo while browsing opens the exact same quick
+  // view a shared link opens, and pushes that product's own URL — so the
+  // address bar is already the link to copy/send.
+  const handleOpenQuickView = useCallback((p) => {
+    openQuickView(p);
     if (p.codigo && new URLSearchParams(window.location.search).get("p") !== p.codigo) {
       window.history.pushState({ p: p.codigo }, "", productLinkUrl(p.codigo));
     }
-  }, []);
-
-  const handleCloseLightbox = useCallback(() => {
-    setLightbox(null);
-    if (new URLSearchParams(window.location.search).get("p")) {
-      window.history.replaceState(null, "", "/store");
-    }
-  }, []);
+  }, [openQuickView]);
 
   // Back/forward support: navigating to a product URL via browser history
   // (not a click in this page) must open that product's quick view to
   // match — same as the initial deep-link load.
   useEffect(() => {
     function onPopState() {
-      setLightbox(null);
       const code = new URLSearchParams(window.location.search).get("p");
       if (!code) { setQuickView(null); return; }
       const target = allRows.find((p) => norm(p.codigo) === norm(code));
@@ -1346,16 +1268,7 @@ export default function Storefront() {
 
   return (
     <div className="min-h-screen bg-gray-50 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
-      {/* Lightbox */}
-      {lightbox && (
-        <ImageLightbox
-          images={lightbox.images}
-          startIndex={lightbox.idx}
-          onClose={handleCloseLightbox}
-        />
-      )}
-
-      {/* Quick view — opened by a shared product link */}
+      {/* Quick view — opened by clicking a product's photo, or by a shared product link */}
       {quickView && (
         <ProductQuickView p={quickView} onAdd={handleAdd} onClose={closeQuickView} />
       )}
@@ -1508,7 +1421,7 @@ export default function Storefront() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
             {newArrivals.map((p) => (
-              <ProductCard key={p.id} p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} isNew />
+              <ProductCard key={p.id} p={p} onAdd={handleAdd} onOpenQuickView={handleOpenQuickView} isNew />
             ))}
           </div>
         </section>
@@ -1529,7 +1442,7 @@ export default function Storefront() {
           </div>
         ) : deals.length ? (
           <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {deals.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} isNew={isNewArrival(p)} />)}
+            {deals.slice(0, 8).map((p) => <ProductCard key={p.id} p={p} onAdd={handleAdd} onOpenQuickView={handleOpenQuickView} isNew={isNewArrival(p)} />)}
           </div>
         ) : (
           <div className="text-gray-500">No deals yet.</div>
@@ -1576,7 +1489,7 @@ export default function Storefront() {
                   <div className="absolute top-2 left-2 z-10 bg-gray-900 text-yellow-400 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wide shadow-lg">
                     🏷️ The Rack
                   </div>
-                  <ProductCard p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} isNew={isNewArrival(p)} />
+                  <ProductCard p={p} onAdd={handleAdd} onOpenQuickView={handleOpenQuickView} isNew={isNewArrival(p)} />
                 </div>
               ))}
             </div>
@@ -1758,7 +1671,7 @@ export default function Storefront() {
                 id={`product-${p.id}`}
                 className={`rounded-xl transition-shadow duration-700 ${highlightId === p.id ? "ring-4 ring-blue-400 ring-offset-2" : ""}`}
               >
-                <ProductCard p={p} onAdd={handleAdd} onOpenLightbox={handleOpenLightbox} isNew={isNewArrival(p)} />
+                <ProductCard p={p} onAdd={handleAdd} onOpenQuickView={handleOpenQuickView} isNew={isNewArrival(p)} />
               </div>
             ))}
           </div>
