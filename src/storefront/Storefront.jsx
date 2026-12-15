@@ -16,7 +16,6 @@ import {
   Minus,
   Check,
   Loader2,
-  Share2,
 } from "lucide-react";
 import {
   addToCart,
@@ -602,7 +601,6 @@ function ProductCard({ p, onAdd, onOpenLightbox, isNew }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
 
   const hasVariants = (p.variants?.length ?? 0) > 1;
   const [selected, setSelected] = useState(() =>
@@ -632,20 +630,6 @@ function ProductCard({ p, onAdd, onOpenLightbox, isNew }) {
     } finally {
       setAdding(false);
     }
-  }
-
-  async function doCopyLink() {
-    const code = active.codigo ?? p.codigo;
-    if (!code) return;
-    const url = productLinkUrl(code);
-    try {
-      await navigator.clipboard.writeText(url);
-    } catch {
-      window.prompt("Copy this link:", url);
-      return;
-    }
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2000);
   }
 
   return (
@@ -689,16 +673,6 @@ function ProductCard({ p, onAdd, onOpenLightbox, isNew }) {
               {active.stock} left
             </span>
           )}
-          {/* Copiar enlace directo al producto */}
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); doCopyLink(); }}
-            title="Copy direct link to this product"
-            className="absolute bottom-2 left-2 flex items-center gap-1 text-[10px] px-1.5 py-1 rounded-full bg-black/50 text-white font-medium hover:bg-black/70 transition-colors"
-          >
-            {linkCopied ? <Check size={11} /> : <Share2 size={11} />}
-            {linkCopied && <span>Link copied</span>}
-          </button>
           {/* Indicador de múltiples fotos */}
           {hasMultiple && (
             <span className="absolute bottom-2 right-2 flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full bg-black/50 text-white font-medium">
@@ -850,14 +824,42 @@ export default function Storefront() {
   const [plans, setPlans] = useState([]);
   const [subModal, setSubModal] = useState(null); // plan seleccionado
 
-  // Lightbox
-  const [lightbox, setLightbox] = useState(null); // { images: [], idx: 0 }
+  // Lightbox — doubles as the product's "detail view": opening it for a
+  // product with a code pushes that product's shareable URL (?p=<codigo>)
+  // so the address bar is the link Edwin can copy/send as-is; closing it
+  // returns to the plain /store URL.
+  const [lightbox, setLightbox] = useState(null); // { images: [], idx: 0, codigo }
 
   const handleOpenLightbox = useCallback((p, startIdx = 0) => {
     const imgs = p.images?.length ? p.images : (p.main_image_url ? [p.main_image_url] : []);
     if (!imgs.length) return;
-    setLightbox({ images: imgs, idx: startIdx });
+    setLightbox({ images: imgs, idx: startIdx, codigo: p.codigo || null });
+    if (p.codigo && new URLSearchParams(window.location.search).get("p") !== p.codigo) {
+      window.history.pushState({ p: p.codigo }, "", productLinkUrl(p.codigo));
+    }
   }, []);
+
+  const handleCloseLightbox = useCallback(() => {
+    setLightbox(null);
+    if (new URLSearchParams(window.location.search).get("p")) {
+      window.history.replaceState(null, "", "/store");
+    }
+  }, []);
+
+  // Back/forward support: a product URL navigated to via browser history
+  // (not a click in this page) must open/close the lightbox to match.
+  useEffect(() => {
+    function onPopState() {
+      const code = new URLSearchParams(window.location.search).get("p");
+      if (!code) { setLightbox(null); return; }
+      const target = allRows.find((p) => norm(p.codigo) === norm(code));
+      if (!target) { setLightbox(null); return; }
+      const imgs = target.images?.length ? target.images : (target.main_image_url ? [target.main_image_url] : []);
+      setLightbox(imgs.length ? { images: imgs, idx: 0, codigo: target.codigo } : null);
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [allRows]);
 
   // Toast notifications
   const [toasts, setToasts] = useState([]);
@@ -1099,9 +1101,11 @@ export default function Storefront() {
     };
   }, []);
 
-  // Deep link: /store?p=<codigo> jumps straight to that product once the
-  // catalog has loaded. Runs once per page load — later catalog refreshes
-  // (realtime) must not re-trigger the jump.
+  // Deep link: /store?p=<codigo> opens straight to that product's detail
+  // once the catalog has loaded (the URL is already correct — no pushState
+  // here). An unmatched/missing code, or a product that isn't visible
+  // online, just falls through to a normal store load. Runs once per page
+  // load — later catalog refreshes (realtime) must not re-trigger this.
   const deepLinkAppliedRef = useRef(false);
   useEffect(() => {
     if (deepLinkAppliedRef.current || loading || !allRows.length) return;
@@ -1110,6 +1114,13 @@ export default function Storefront() {
     if (!code) return;
     const target = allRows.find((p) => norm(p.codigo) === norm(code));
     if (!target) return;
+    const imgs = target.images?.length ? target.images : (target.main_image_url ? [target.main_image_url] : []);
+    if (imgs.length) {
+      setLightbox({ images: imgs, idx: 0, codigo: target.codigo });
+      return;
+    }
+    // No photo to show in the detail viewer — fall back to scrolling to
+    // and highlighting the card instead.
     setQ("");
     setBrand("all");
     setMinPrice("");
@@ -1230,7 +1241,7 @@ export default function Storefront() {
         <ImageLightbox
           images={lightbox.images}
           startIndex={lightbox.idx}
-          onClose={() => setLightbox(null)}
+          onClose={handleCloseLightbox}
         />
       )}
 
