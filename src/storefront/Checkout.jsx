@@ -8,8 +8,7 @@ import {
   useStripe,
   useElements,
 } from "@stripe/react-stripe-js";
-import { supabase, supabaseUrl, supabaseAnonKey } from "../supabaseClient";
-import { getAnonId } from "../utils/anon";
+import { supabase, supabaseUrl, supabaseAnonKey, getAnonId } from "../supabaseClient";
 import { DEFAULT_SHIPPING_SETTINGS, geocodeUsZip, haversineMiles, localDeliveryQuote, normalizeShippingSettings } from "../lib/onlineShipping";
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);

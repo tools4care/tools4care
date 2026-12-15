@@ -1,6 +1,6 @@
 // src/storefront/cartApi.js
 import { supabase } from "../supabaseClient";
-import { getAnonId } from "../utils/anon";
+import { getAnonId } from "../supabaseClient";
 
 /* =========================
    Config / helpers comunes
