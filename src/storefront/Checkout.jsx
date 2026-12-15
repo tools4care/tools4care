@@ -4,7 +4,7 @@ import { loadStripe } from "@stripe/stripe-js";
 import {
   Elements,
   PaymentElement,
-  PaymentRequestButtonElement,
+  ExpressCheckoutElement,
   useStripe,
   useElements,
 } from "@stripe/react-stripe-js";
@@ -928,7 +928,6 @@ export default function Checkout() {
   >
     <PaymentBlock
       onPaid={handlePaid}
-      total={total}
       clientSecret={clientSecret}
     />
   </Elements>
@@ -981,17 +980,12 @@ function ReturnHandler({ onPaid, clientSecret: csFromProps }) {
 }
 
 
-function PaymentBlock({ onPaid, total, clientSecret }) {
+function PaymentBlock({ onPaid, clientSecret }) {
   const [walletAvailable, setWalletAvailable] = useState(false);
   return (
     <div className="bg-white rounded-2xl shadow-sm p-4 space-y-3 w-full min-w-0 overflow-hidden">
       <h3 className="text-sm font-bold text-gray-800">Payment method</h3>
-      <AppleGooglePayButton
-        total={total}
-        onPaid={onPaid}
-        clientSecret={clientSecret}
-        onAvailabilityChange={setWalletAvailable}
-      />
+      <ExpressCheckout onPaid={onPaid} onAvailabilityChange={setWalletAvailable} />
       {walletAvailable && (
         <div className="flex items-center gap-3 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
           <div className="h-px flex-1 bg-gray-200" />
@@ -1008,84 +1002,47 @@ function PaymentBlock({ onPaid, total, clientSecret }) {
 
 
 
-function AppleGooglePayButton({ total, onPaid, clientSecret, onAvailabilityChange }) {
+// Apple Pay / Google Pay / Link via Stripe's modern Express Checkout Element.
+// The previous implementation used the legacy stripe.paymentRequest() API,
+// which relies on the older, separate Apple Pay domain verification
+// (hosting an apple-developer-merchantid-domain-association file) instead of
+// the "Payment method domains" Stripe now verifies domains through — so it
+// silently never showed Apple Pay even with the domain fully enabled there.
+// ExpressCheckoutElement uses that same verified-domain status directly.
+function ExpressCheckout({ onPaid, onAvailabilityChange }) {
   const stripe = useStripe();
-  const [pr, setPr] = useState(null);
+  const elements = useElements();
+  const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!stripe) return;
-    if (!Number.isFinite(total)) return;
-    if (!clientSecret) return;
-
-    const paymentRequest = stripe.paymentRequest({
-      country: "US",
-      currency: "usd",
-      total: { label: "Tools4Care", amount: Math.round(Number(total) * 100) },
-      requestPayerName: true,
-      requestPayerEmail: true,
-      requestShipping: false,
+  const handleConfirm = async () => {
+    if (!stripe || !elements) return;
+    setError("");
+    const { error: err, paymentIntent } = await stripe.confirmPayment({
+      elements,
+      confirmParams: { return_url: `${window.location.origin}/checkout` },
+      redirect: "if_required",
     });
+    if (err) {
+      setError(err.message || "Payment failed. Please try another method.");
+      console.error("[Express Checkout] Error:", err);
+      return;
+    }
+    if (paymentIntent?.status === "succeeded" || paymentIntent?.status === "processing") {
+      await onPaid(paymentIntent);
+    } else {
+      setError("The payment did not complete. Please try again.");
+    }
+  };
 
-    paymentRequest.on("paymentmethod", async (ev) => {
-      try {
-       const { paymentIntent, error: confirmError } = await stripe.confirmCardPayment(
-  clientSecret,
-  { payment_method: ev.paymentMethod.id },
-          { handleActions: false }
-        );
-
-        if (confirmError) {
-          ev.complete("fail");
-          console.error("[Apple/Google Pay] Error:", confirmError);
-          return;
-        }
-
-        if (paymentIntent?.status === "succeeded" || paymentIntent?.status === "processing") {
-          ev.complete("success");
-          await onPaid(paymentIntent);
-        } else if (paymentIntent?.status === "requires_action") {
-          const { error: actionError, paymentIntent: afterAction } = await stripe.confirmCardPayment(
-            clientSecret
-          );
-          if (actionError) {
-            ev.complete("fail");
-            console.error("[Apple/Google Pay] Action error:", actionError);
-          } else {
-            ev.complete("success");
-            await onPaid(afterAction);
-          }
-        } else {
-          ev.complete("fail");
-          console.error("[Apple/Google Pay] Unexpected status:", paymentIntent?.status);
-        }
-      } catch (err) {
-        ev.complete("fail");
-        console.error("[Apple/Google Pay] Exception:", err);
-      }
-    });
-
-    paymentRequest.canMakePayment().then((result) => {
-      if (result) setPr(paymentRequest);
-      else setPr(null);
-      onAvailabilityChange?.(!!result);
-    });
-
-    return () => paymentRequest.off("paymentmethod");
-  }, [stripe, total, clientSecret, onPaid, onAvailabilityChange]);
-
-  if (!pr) return null;
+  const handleReady = (event) => {
+    const methods = event?.availablePaymentMethods || {};
+    onAvailabilityChange?.(Object.values(methods).some(Boolean));
+  };
 
   return (
     <div className="w-full min-w-0 overflow-hidden">
-      <PaymentRequestButtonElement
-        options={{
-          paymentRequest: pr,
-          style: { paymentRequestButton: { type: "buy", theme: "dark", height: "44px" } },
-        }}
-      />
-      <div className="mt-2 text-xs text-gray-500">
-        Pay instantly with your saved card — no need to type it in.
-      </div>
+      <ExpressCheckoutElement onConfirm={handleConfirm} onReady={handleReady} />
+      {error && <div className="mt-2 p-2 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
     </div>
   );
 }
