@@ -8,8 +8,7 @@ import {
   useStripe,
   useElements,
 } from "@stripe/react-stripe-js";
-import { supabase, supabaseUrl, supabaseAnonKey } from "../supabaseClient";
-import { getAnonId } from "../utils/anon";
+import { supabase, supabaseUrl, supabaseAnonKey, getAnonId } from "../supabaseClient";
 import { DEFAULT_SHIPPING_SETTINGS, geocodeUsZip, haversineMiles, localDeliveryQuote, normalizeShippingSettings } from "../lib/onlineShipping";
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
@@ -291,7 +290,9 @@ function calcTax(taxableSubtotal, stateCode) {
 const LOCAL_CODES = [
   { code: "SAVE10", type: "percent", value: 10, active: true },
   { code: "WELCOME5", type: "amount", value: 5, active: true },
-  { code: "FREESHIP", type: "free_shipping", value: 0, active: true },
+  // Launch-week promo — free shipping for the store's first week (launched
+  // 2026-12-15). Remove expiresAt once Edwin decides whether to keep it.
+  { code: "FREESHIP", type: "free_shipping", value: 0, active: true, expiresAt: "2026-12-22T23:59:59-05:00" },
 ];
 
 async function resolvePromo(codeInput) {
@@ -313,6 +314,7 @@ async function resolvePromo(codeInput) {
   } catch {}
   const local = LOCAL_CODES.find((c) => c.code === code && c.active);
   if (!local) throw new Error("Invalid or inactive promo code.");
+  if (local.expiresAt && new Date(local.expiresAt).getTime() < Date.now()) throw new Error("This code is expired.");
   return { code: local.code, type: local.type, value: Number(local.value || 0), freeShipping: local.type === "free_shipping" };
 }
 

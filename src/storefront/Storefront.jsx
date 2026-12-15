@@ -1227,7 +1227,7 @@ export default function Storefront() {
               >
                 {user.email}
               </button>
-              <button className="text-sm rounded-lg border px-3 py-1.5 hover:bg-gray-50" onClick={() => supabase.auth.signOut()}>Sign out</button>
+              <button className="text-sm rounded-lg border px-3 py-1.5 hover:bg-gray-50" onClick={() => window.confirm("Sign out of your account?") && supabase.auth.signOut()}>Sign out</button>
             </div>
           )}
 

@@ -566,6 +566,7 @@ export default function AccountPanel({ open, onClose, user }) {
           <button
             className="w-full py-2.5 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 text-sm font-medium flex items-center justify-center gap-2 transition-colors"
             onClick={async () => {
+              if (!window.confirm("Sign out of your account?")) return;
               await supabase.auth.signOut();
               onClose?.();
             }}
