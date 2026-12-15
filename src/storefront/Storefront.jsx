@@ -880,6 +880,7 @@ export default function Storefront() {
   const [allRows, setAllRows] = useState([]);
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
   const [brand, setBrand] = useState("all");
   const [minPrice, setMinPrice] = useState("");
@@ -1048,8 +1049,10 @@ export default function Storefront() {
   }, [user]);
 
   // carga catálogo
+  const catalogRetryRef = useRef(0);
   async function reloadCatalog() {
     setLoading(true);
+    setLoadError(false);
     try {
       const onlineVanId = await getOnlineVanId();
       if (!onlineVanId) throw new Error("Online VAN not found.");
@@ -1171,8 +1174,20 @@ export default function Storefront() {
       });
 
       setAllRows([...singles, ...grouped].sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))));
+      catalogRetryRef.current = 0;
     } catch (err) {
-      alert(err?.message || "Could not load products.");
+      // A raw TypeError/network message (common on a flaky mobile signal)
+      // is meaningless to a customer. Silently retry once for what looks
+      // like a transient network blip; only show the friendly retry
+      // banner if it fails again.
+      console.error("reloadCatalog failed:", err);
+      const looksTransient = /load failed|failed to fetch|network|timeout/i.test(String(err?.message || ""));
+      if (looksTransient && catalogRetryRef.current < 1) {
+        catalogRetryRef.current += 1;
+        setTimeout(() => reloadCatalog(), 1200);
+        return;
+      }
+      setLoadError(true);
       setAllRows([]);
     } finally {
       setLoading(false);
@@ -1419,6 +1434,20 @@ export default function Storefront() {
           <CartIcon count={count} bump={cartBump} onClick={() => setCartOpen(true)} />
         </div>
       </header>
+
+      {/* Catalog failed to load — common on a flaky mobile connection */}
+      {loadError && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-3 flex items-center justify-center gap-3 text-sm text-amber-800">
+          <span>Couldn't load products. Check your connection and try again.</span>
+          <button
+            type="button"
+            onClick={() => reloadCatalog()}
+            className="rounded-lg bg-amber-600 text-white px-3 py-1.5 font-semibold hover:bg-amber-700 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* HERO */}
       <section className="relative overflow-hidden bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 text-white">
