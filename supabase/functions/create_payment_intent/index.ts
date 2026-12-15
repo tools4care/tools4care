@@ -176,6 +176,12 @@ Deno.serve(async (req) => {
 
     const shippingIn = sanitizeShipping(body?.shipping);
     const stateCode = String(shippingIn?.address?.state || "").toUpperCase();
+    if (stateCode !== "MA") {
+      return new Response(
+        JSON.stringify({ error: "We currently ship within Massachusetts only." }),
+        { status: 400, headers: CORS_HEADERS },
+      );
+    }
     const shippingMethodKey = String(body?.shipping?.carrier || "standard");
     const promoCodeInput = String(metadataIn.promo_code || "");
     const freeShippingOverrideRequested = String(metadataIn.free_shipping_override || "") === "1";

@@ -197,8 +197,6 @@ function formatPhoneUS(s) {
   if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
 }
-const US_STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY","DC","PR"];
-
 async function ensureCart() {
   const { data: session } = await supabase.auth.getSession();
   const userId = session?.session?.user?.id ?? null;
@@ -338,7 +336,6 @@ export default function Checkout() {
   const [items, setItems] = useState([]);
   const [shipping, setShipping] = useState({ name: "", email: "", phone: "", address1: "", address2: "", city: "", state: "MA", zip: "", country: "US", method: "standard" });
   const [shippingSettings, setShippingSettings] = useState(DEFAULT_SHIPPING_SETTINGS);
-  const [shippingConfigAvailable, setShippingConfigAvailable] = useState(false);
   const [distanceMiles, setDistanceMiles] = useState(null);
   const [zipLookupLoading, setZipLookupLoading] = useState(false);
   const [promoInput, setPromoInput] = useState("");
@@ -356,7 +353,6 @@ export default function Checkout() {
       const { data, error: settingsError } = await supabase.from("online_shipping_settings").select("*").eq("id", true).maybeSingle();
       if (!cancelled && !settingsError && data) {
         setShippingSettings(normalizeShippingSettings(data));
-        setShippingConfigAvailable(true);
       }
     })();
     return () => { cancelled = true; };
@@ -451,7 +447,7 @@ export default function Checkout() {
     let cancel = false;
     (async () => {
       try {
-        if (!items.length || hasStockIssues) {
+        if (!items.length || hasStockIssues || String(shipping.state || "").toUpperCase() !== "MA") {
           setClientSecret("");
           setPaymentIntentId("");
           return;
@@ -727,22 +723,19 @@ export default function Checkout() {
             <input className="border rounded-lg px-3 py-3 text-base" placeholder="Address line 2 (optional)" value={shipping.address2} onChange={(e) => setShipping({ ...shipping, address2: e.target.value })} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <input className="border rounded-lg px-3 py-3 text-base col-span-2" placeholder="City" value={shipping.city} onChange={(e) => setShipping({ ...shipping, city: e.target.value })} />
-              <select className="border rounded-lg px-3 py-3 text-base" value={shipping.state} onChange={(e) => setShipping({ ...shipping, state: e.target.value })}>
-                {US_STATES.map((st) => (
-                  <option key={st} value={st}>
-                    {st}
-                  </option>
-                ))}
+              <select className="border rounded-lg px-3 py-3 text-base" value="MA" disabled>
+                <option value="MA">MA</option>
               </select>
               <input className="border rounded-lg px-3 py-3 text-base" placeholder="ZIP" value={shipping.zip} onChange={(e) => setShipping({ ...shipping, zip: e.target.value })} />
             </div>
+            <p className="text-xs text-slate-500">We currently ship within Massachusetts only.</p>
             <div className="space-y-2">
               <div className="font-medium text-sm">Shipping method</div>
               <div className="grid gap-2">
                 {[
                   ...(shippingSettings.pickup_enabled ? [{ key: "pickup", label: "Pickup in store", note: "Free" }] : []),
                   { key: "standard", label: "Standard (3–7 days)", note: `Free over $${fmt(shippingSettings.standard_free_threshold)}` },
-                  ...(shippingConfigAvailable && shippingSettings.local_delivery_enabled ? [{ key: "local", label: "Local delivery", note: distanceMiles == null ? (zipLookupLoading ? "Checking ZIP…" : "Enter ZIP for distance") : `${distanceMiles.toFixed(1)} mi from ${shippingSettings.origin_name}` }] : []),
+                  ...(shippingSettings.local_delivery_enabled ? [{ key: "local", label: "Local delivery", note: distanceMiles == null ? (zipLookupLoading ? "Checking ZIP…" : "Enter ZIP for distance") : `${distanceMiles.toFixed(1)} mi from ${shippingSettings.origin_name}` }] : []),
                   { key: "express", label: "Express (1–2 days)", note: null },
                 ].map((m) => {
                   const localUnavailable = m.key === "local" && distanceMiles == null;
