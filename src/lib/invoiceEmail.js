@@ -539,6 +539,10 @@ export function buildFullInvoiceHTML(factura, { pdfUrl = "", taxAmount = 0, empr
   <!-- Footer -->
   <div style="background:#f8fafc;padding:20px 32px;border-top:1px solid #e5e7eb;text-align:center;">
     <div style="font-size:12px;color:#374151;font-weight:600;">Thank you for your business!</div>
+    ${!factura.tenant_id ? `
+    <div style="font-size:12px;color:#0b4a6f;font-weight:600;margin-top:8px;">
+      We're online! Shop anytime at <a href="https://tools4care.com/store" style="color:#0b4a6f;">tools4care.com/store</a>
+    </div>` : ""}
     <div style="font-size:11px;color:#9ca3af;margin-top:4px;">Payment is due within 30 days · ${empresa.nombre} · ${empresa.direccion}</div>
     <div style="font-size:10px;color:#d1d5db;margin-top:8px;">Generated ${new Date().toLocaleString("en-US")} · ${empresa.nombre} Financial System</div>
   </div>

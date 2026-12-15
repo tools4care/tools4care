@@ -772,6 +772,7 @@ function composeReceiptMessageEN(payload) {
     availableBefore,
     availableAfter,
     creditScore,
+    storeUrl,
   } = payload;
 
   const remainingThisSale = Number.isFinite(Number(saleRemaining))
@@ -802,6 +803,10 @@ function composeReceiptMessageEN(payload) {
   }
   if (Number.isFinite(Number(creditScore))) {
     lines.push(`Credit score:       ${Number(creditScore)}`);
+  }
+  if (storeUrl) {
+    lines.push("");
+    lines.push(`We're online! Shop anytime at ${storeUrl}`);
   }
   lines.push("");
   lines.push(`Msg&data rates may apply. Reply STOP to opt out. HELP for help.`);
@@ -4951,6 +4956,10 @@ if (pagoMinimoReq > 0 && paid + creditToOldDebtNow < pagoMinimoReq) {
         pagoEfectivo,
         pagoTarjeta,
         pagoTransferencia,
+        // The online store (tools4care.com/store) is Tools4Care's own —
+        // other tenants on this platform don't have one, so only promote it
+        // on Tools4Care's own receipts.
+        storeUrl: !isTenantUser ? "https://tools4care.com/store" : null,
       };
 // 🆕 CREAR ACUERDO DE PAGO si hay crédito
       let createdAgreementPlan = null;
