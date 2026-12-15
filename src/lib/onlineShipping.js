@@ -9,6 +9,7 @@ export const DEFAULT_SHIPPING_SETTINGS = {
   outside_zone_fee: 19.99,
   standard_fee: 6.99,
   standard_free_threshold: 75,
+  local_delivery_free_threshold: 75,
   express_fee: 14.99,
   pickup_enabled: true,
   local_delivery_enabled: true,
