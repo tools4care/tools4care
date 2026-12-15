@@ -618,7 +618,7 @@ async function askChannel({ hasPhone, hasEmail, confirmFn }) {
   const ok = await confirmFn("Send receipt via SMS?", { confirmLabel: "Send SMS", cancelLabel: "Skip" });
   return ok ? "sms" : null;
 }
-function composePaymentMessageEN({ clientName, creditNumber, dateStr, amount, prevBalance, newBalance, pointOfSaleName, payments = [], creditScore, creditLimit, availableCredit }) {
+function composePaymentMessageEN({ clientName, creditNumber, dateStr, amount, prevBalance, newBalance, pointOfSaleName, payments = [], creditScore, creditLimit, availableCredit, storeUrl }) {
   const lines = [];
   lines.push(`${COMPANY_NAME} — Payment Receipt`);
   lines.push(`Date: ${dateStr}`);
@@ -636,6 +636,10 @@ function composePaymentMessageEN({ clientName, creditNumber, dateStr, amount, pr
     lines.push(`Credit score: ${Number(creditScore)}`);
     lines.push(`Credit limit: ${fmtCurrency(creditLimit)}`);
     lines.push(`Available credit: ${fmtCurrency(availableCredit)}`);
+  }
+  if (storeUrl) {
+    lines.push("");
+    lines.push(`We're online! Shop anytime at ${storeUrl}`);
   }
   lines.push("");
   lines.push(`Msg&data rates may apply. Reply STOP to opt out. HELP for help.`);
@@ -4172,7 +4176,10 @@ let restante = pago;
                 {cliente?.telefono && (
                   <button
                     onClick={async () => {
-                      const text = composePaymentMessageEN(receiptData);
+                      const text = composePaymentMessageEN({
+                        ...receiptData,
+                        storeUrl: !isTenantUser ? "https://tools4care.com/store" : null,
+                      });
                       const res = await sendSmsIfPossible({ phone: cliente.telefono, text });
                       if (res?.copied) toast.info("Text copied — open Messages and paste.");
                       else toast.success("SMS sent!");
@@ -4187,7 +4194,10 @@ let restante = pago;
                   <button
                     onClick={async () => {
                       const subject = `${COMPANY_NAME} — Payment ${new Date().toLocaleDateString()}`;
-                      const text = composePaymentMessageEN(receiptData);
+                      const text = composePaymentMessageEN({
+                        ...receiptData,
+                        storeUrl: !isTenantUser ? "https://tools4care.com/store" : null,
+                      });
                       const res = await sendEmailSmart({ to: cliente.email, subject, html: text, text });
                       if (res?.via === "mailto-copy") toast.info("Email copied — open your email app and paste.");
                       else toast.success("Email sent!");
