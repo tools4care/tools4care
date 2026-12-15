@@ -850,16 +850,16 @@ export default function Storefront() {
     }
   }, []);
 
-  // Back/forward support: a product URL navigated to via browser history
-  // (not a click in this page) must open/close the lightbox to match.
+  // Back/forward support: navigating to a product URL via browser history
+  // (not a click in this page) must jump to that product's card to match —
+  // same as the initial deep-link load, the photo viewer never auto-opens.
   useEffect(() => {
     function onPopState() {
+      setLightbox(null);
       const code = new URLSearchParams(window.location.search).get("p");
-      if (!code) { setLightbox(null); return; }
+      if (!code) return;
       const target = allRows.find((p) => norm(p.codigo) === norm(code));
-      if (!target) { setLightbox(null); return; }
-      const imgs = target.images?.length ? target.images : (target.main_image_url ? [target.main_image_url] : []);
-      setLightbox(imgs.length ? { images: imgs, idx: 0, codigo: target.codigo } : null);
+      if (!target) return;
       setPendingScrollId(target.id);
     }
     window.addEventListener("popstate", onPopState);
@@ -1106,11 +1106,13 @@ export default function Storefront() {
     };
   }, []);
 
-  // Deep link: /store?p=<codigo> opens straight to that product's detail
+  // Deep link: /store?p=<codigo> jumps straight to that product's own card
   // once the catalog has loaded (the URL is already correct — no pushState
-  // here). An unmatched/missing code, or a product that isn't visible
-  // online, just falls through to a normal store load. Runs once per page
-  // load — later catalog refreshes (realtime) must not re-trigger this.
+  // here) — it does NOT pop the photo viewer open; the card itself (name,
+  // price, stock, Add to cart) is the destination. An unmatched/missing
+  // code, or a product that isn't visible online, just falls through to a
+  // normal store load. Runs once per page load — later catalog refreshes
+  // (realtime) must not re-trigger this.
   const deepLinkAppliedRef = useRef(false);
   useEffect(() => {
     if (deepLinkAppliedRef.current || loading || !allRows.length) return;
@@ -1119,18 +1121,11 @@ export default function Storefront() {
     if (!code) return;
     const target = allRows.find((p) => norm(p.codigo) === norm(code));
     if (!target) return;
-    const imgs = target.images?.length ? target.images : (target.main_image_url ? [target.main_image_url] : []);
     setQ("");
     setBrand("all");
     setMinPrice("");
     setMaxPrice("");
     setPendingScrollId(target.id);
-    if (imgs.length) {
-      setLightbox({ images: imgs, idx: 0, codigo: target.codigo });
-    }
-    // Scrolling/highlighting the card happens either way — if there's no
-    // photo, that's the whole "detail view"; if there is, it's what's left
-    // once the viewer is closed, so the visitor never loses the product.
   }, [allRows, loading]);
 
   // filtros/sort locales
