@@ -48,6 +48,7 @@ import {
 import {
   barcodeVariants,
   compactSearchTerm,
+  exactCodeMatches,
   filterProductRowsLocal,
   hasExactCodeMatch,
   isCodeLikeSearch,
@@ -1258,6 +1259,11 @@ async function runCreditAgent(clienteId, montoVenta = 0) {
 
   const [productSearch, setProductSearch] = useState("");
   const [showScanner, setShowScanner] = useState(false);
+  // Same barcode shared by 2+ products (common with generic/import items) —
+  // forces an explicit pick instead of silently adding/deducting stock from
+  // the wrong one.
+  const [codePickerMatches, setCodePickerMatches] = useState(null);
+  const [codePickerImages, setCodePickerImages] = useState({});
   const [products, setProducts] = useState([]);
   const [topProducts, setTopProducts] = useState([]);
   const [allProducts, setAllProducts] = useState([]);
@@ -3807,6 +3813,27 @@ function clearSale() {
     setProductSearch("");
     setTimeout(() => productSearchRef.current?.focus(), 50);
   }, []); // setCart/setProductError/setProductSearch son estables (useState)
+
+  const openCodePicker = useCallback((matches) => {
+    setCodePickerMatches(matches);
+    const ids = matches.map((m) => m.producto_id).filter(Boolean);
+    if (!ids.length) return;
+    supabase
+      .from("product_main_image_v")
+      .select("producto_id, main_image_url")
+      .in("producto_id", ids)
+      .then(({ data }) => {
+        const map = {};
+        (data || []).forEach((row) => { map[row.producto_id] = row.main_image_url; });
+        setCodePickerImages(map);
+      });
+  }, []);
+
+  const handlePickCodeMatch = useCallback((match) => {
+    setCodePickerMatches(null);
+    setCodePickerImages({});
+    handleAddProduct(match);
+  }, [handleAddProduct]);
 
   const handleEditQuantity = useCallback((producto_id, cantidad) => {
     setCart((cart) =>
@@ -6994,9 +7021,14 @@ function renderStepProducts() {
               const typed = productSearch.trim();
               if (typed && isCodeLikeSearch(typed)) {
                 const source = allProducts.length > 0 ? allProducts : topProducts;
-                const exactMatches = filterProductRowsLocal(source, typed, { inStockOnly: true, limit: 5 });
-                if (hasExactCodeMatch(exactMatches, typed)) {
-                  handleAddProduct(exactMatches[0]);
+                const candidates = filterProductRowsLocal(source, typed, { inStockOnly: true, limit: 10 });
+                const exact = exactCodeMatches(candidates, typed);
+                if (exact.length === 1) {
+                  handleAddProduct(exact[0]);
+                  return;
+                }
+                if (exact.length > 1) {
+                  openCodePicker(exact);
                   return;
                 }
               }
@@ -7291,6 +7323,63 @@ function renderStepProducts() {
             isActive={showScanner}
           />
         </Suspense>
+      )}
+
+      {/* ── DUPLICATE BARCODE PICKER ─────────────────── */}
+      {codePickerMatches && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden">
+            <div className="border-b bg-amber-50 p-4">
+              <div className="font-bold text-amber-900">⚠️ Same code, {codePickerMatches.length} products</div>
+              <div className="text-sm text-amber-700 mt-0.5">
+                This barcode is shared by more than one product. Tap the one you're selling.
+              </div>
+            </div>
+            <div className="max-h-[60vh] overflow-y-auto divide-y">
+              {codePickerMatches.map((p) => {
+                const name = p.productos?.nombre ?? p.nombre ?? "—";
+                const brand = p.productos?.marca ?? p.marca ?? null;
+                const price = Number(p.productos?.precio ?? p.precio ?? 0);
+                const stock = Number(p.cantidad ?? p.stock ?? 0);
+                const img = codePickerImages[p.producto_id];
+                return (
+                  <button
+                    key={p.producto_id}
+                    type="button"
+                    onClick={() => handlePickCodeMatch(p)}
+                    disabled={stock === 0}
+                    className={`flex w-full items-center gap-3 p-3 text-left transition-colors ${
+                      stock === 0 ? "opacity-50 cursor-not-allowed" : "hover:bg-blue-50 active:bg-blue-100"
+                    }`}
+                  >
+                    <div className="h-14 w-14 flex-shrink-0 rounded-lg border bg-gray-50 flex items-center justify-center overflow-hidden">
+                      {img ? (
+                        <img src={img} alt={name} className="h-full w-full object-contain" loading="lazy" />
+                      ) : (
+                        <span className="text-xl">📦</span>
+                      )}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-sm truncate">{name}</div>
+                      {brand && <div className="text-xs text-gray-500">{brand}</div>}
+                      <div className="text-xs text-gray-500">{stock === 0 ? "Out of stock" : `${stock} in stock`}</div>
+                    </div>
+                    <div className="font-bold text-blue-700 flex-shrink-0">{fmt(price)}</div>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="border-t p-3">
+              <button
+                type="button"
+                onClick={() => { setCodePickerMatches(null); setCodePickerImages({}); }}
+                className="w-full rounded-lg border px-3 py-2 text-sm font-semibold text-gray-600 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

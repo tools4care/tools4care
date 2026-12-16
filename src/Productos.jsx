@@ -953,21 +953,10 @@ export default function Productos() {
       return;
     }
 
-    const { data: existentes, error: errorExistente } = await supabase
-      .from("productos")
-      .select("id")
-      .eq("codigo", productoActual.codigo.trim());
-    if (errorExistente) {
-      setMensaje("Error checking for duplicate code: " + errorExistente.message);
-      setGuardandoProducto(false); // 🆕 RESTABLECER ESTADO
-      return;
-    }
-    const duplicated = (existentes || []).some((item) => !productoActual.id || item.id !== productoActual.id);
-    if (duplicated) {
-      setMensaje("Error: There is already a product with this code/UPC.");
-      setGuardandoProducto(false); // 🆕 RESTABLECER ESTADO
-      return;
-    }
+    // The same code/UPC can legitimately be shared by two or more products
+    // (common with generic/import items printed with the same barcode) — the
+    // inline "This code already exists" banner above already warns the user
+    // as they type, but saving is never blocked on it.
 
     const dataProducto = {
       codigo: productoActual.codigo,

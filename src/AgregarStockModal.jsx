@@ -148,14 +148,17 @@ export default function AgregarStockModal({
 
     const filtroLC = filtro.toLowerCase();
     const filtroVariants = barcodeVariants(filtroLC);
-    const exact = opcionesTodas.find((opt) =>
+    // The same code can be shared by 2+ products (generic/import items) —
+    // only auto-select when exactly one option matches; otherwise force the
+    // user to pick from the list, same as a name/brand search would.
+    const exactMatches = opcionesTodas.filter((opt) =>
       filtroVariants.includes(opt.codigo?.toLowerCase()) ||
       opt.nombre?.toLowerCase() === filtroLC ||
       opt.marca?.toLowerCase() === filtroLC
     );
 
-    if (exact) {
-      setSeleccion(exact);
+    if (exactMatches.length === 1) {
+      setSeleccion(exactMatches[0]);
       setMensaje("exact");
     } else {
       setMensaje(opcionesTodas.length === 0 ? "not_found" : "select");
@@ -180,11 +183,17 @@ export default function AgregarStockModal({
     const qid = allocQ(); setLoading(true);
     // Intenta todas las variantes del código en una sola query (UPC-A / EAN-13)
     const { data: prods, error: prodErr } = await supabase
-      .from("productos").select("id, nombre, marca, codigo").in("codigo", variants).limit(1);
-    const prod = prods?.[0] ?? null;
+      .from("productos").select("id, nombre, marca, codigo").in("codigo", variants).limit(5);
 
     if (!isLatest(qid)) return true;
-    if (prodErr || !prod) { setLoading(false); return false; }
+    if (prodErr || !prods?.length) { setLoading(false); return false; }
+    if (prods.length > 1) {
+      // Same code on 2+ products — don't guess which one; fall through to
+      // the general search below, which lists every match for the user to pick.
+      setLoading(false);
+      return false;
+    }
+    const prod = prods[0];
 
     const tabla = tipo === "almacen" || tipo === "warehouse" ? "stock_almacen" : "stock_van";
     let invQuery = supabase.from(tabla).select("id, cantidad, producto_id").eq("producto_id", prod.id);
