@@ -440,6 +440,55 @@ export async function marcarPagosSincronizados(offlineIds) {
   }
 }
 
+// ==================== RECIBOS PENDIENTES (venta offline) ====================
+// A sale made offline can't send its SMS/email receipt at the moment of sale
+// (no network for the SMS/email provider). Instead of silently dropping it,
+// queue it here so the UI can remind the cashier to send it once the
+// connection is back and let them pick SMS/email the same way they would
+// for a normal sale.
+
+/**
+ * Guarda un recibo pendiente de envío cuando la venta se hizo offline.
+ */
+export async function guardarReciboPendiente(recibo) {
+  try {
+    const recibosPendientes = await obtenerRecibosPendientes();
+    const nuevoRecibo = {
+      _offline_id: createQueueId(),
+      _offline_timestamp: new Date().toISOString(),
+      ...recibo,
+    };
+    recibosPendientes.push(nuevoRecibo);
+    await localforage.setItem('recibos_pendientes', recibosPendientes);
+    return nuevoRecibo;
+  } catch (error) {
+    console.error('Error guardando recibo pendiente:', error);
+    throw error;
+  }
+}
+
+export async function obtenerRecibosPendientes() {
+  try {
+    const recibos = await localforage.getItem('recibos_pendientes');
+    return recibos || [];
+  } catch (error) {
+    console.error('Error obteniendo recibos pendientes:', error);
+    return [];
+  }
+}
+
+export async function eliminarReciboPendiente(offlineId) {
+  try {
+    const recibos = await obtenerRecibosPendientes();
+    const restantes = recibos.filter(r => r._offline_id !== offlineId);
+    await localforage.setItem('recibos_pendientes', restantes);
+    return true;
+  } catch (error) {
+    console.error('Error eliminando recibo pendiente:', error);
+    return false;
+  }
+}
+
 // ==================== EXPORT CSV ====================
 
 /**

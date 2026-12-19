@@ -82,6 +82,9 @@ import {
   obtenerClientesCache,
   obtenerMetaClientesCache,
   obtenerMetaInventarioVan,
+  guardarReciboPendiente,
+  obtenerRecibosPendientes,
+  eliminarReciboPendiente,
 } from "./utils/offlineDB";
 
 /* ========================= Config & Constantes ========================= */
@@ -1607,6 +1610,127 @@ useEffect(() => {
   // ---- POS ACTIONS (shown after sale saved: print, SMS, email, drawer)
   const [showPOSActions, setShowPOSActions] = useState(false);
   const lastReceiptRef = useRef(null); // stores last receipt payload for reprint
+
+  // Sale receipts queued while offline (no network to send SMS/email at the
+  // time of sale) — surfaced so the cashier can send them once reconnected.
+  const [pendingReceipts, setPendingReceipts] = useState([]);
+  const [showPendingReceipts, setShowPendingReceipts] = useState(false);
+  const [sendingReceiptId, setSendingReceiptId] = useState(null);
+
+  const refreshPendingReceipts = useCallback(async () => {
+    try {
+      setPendingReceipts(await obtenerRecibosPendientes());
+    } catch {
+      // non-fatal — the banner just won't show until next refresh
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshPendingReceipts();
+  }, [refreshPendingReceipts]);
+
+  // Reconnected — remind the cashier there are receipts waiting to go out.
+  const wasOfflineRef = useRef(isOffline);
+  useEffect(() => {
+    if (wasOfflineRef.current && !isOffline) {
+      refreshPendingReceipts().then(() => {
+        obtenerRecibosPendientes().then((list) => {
+          if (list.length > 0) {
+            toast.info(`Back online — ${list.length} sale receipt${list.length > 1 ? "s" : ""} waiting to send.`, 6000);
+          }
+        });
+      });
+    }
+    wasOfflineRef.current = isOffline;
+  }, [isOffline, refreshPendingReceipts, toast]);
+
+  async function sendPendingReceipt(receipt, channel) {
+    setSendingReceiptId(receipt._offline_id);
+    try {
+      const text = composeReceiptMessageEN(receipt.payload || {});
+      if (channel === "sms") {
+        const res = await sendSmsIfPossible({ phone: receipt.telefono, text });
+        if (res.copied) toast.info("Text copied — open your Messages app and paste.");
+        else if (!res.ok) throw new Error(res.reason || "Could not send SMS");
+      } else {
+        const subject = `${COMPANY_NAME} — Receipt`;
+        const res = await sendEmailSmart({ to: receipt.email, subject, html: text, text });
+        if (res?.via === "mailto-copy") toast.info("Email content copied — open your email app and paste.");
+      }
+      await eliminarReciboPendiente(receipt._offline_id);
+      await refreshPendingReceipts();
+      toast.success("Receipt sent.");
+    } catch (e) {
+      toast.error("Could not send: " + (e?.message || "unknown error"));
+    } finally {
+      setSendingReceiptId(null);
+    }
+  }
+
+  async function dismissPendingReceipt(receipt) {
+    await eliminarReciboPendiente(receipt._offline_id);
+    await refreshPendingReceipts();
+  }
+
+  function renderPendingReceiptsModal() {
+    if (!showPendingReceipts) return null;
+    return (
+      <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[85vh] overflow-hidden flex flex-col">
+          <div className="px-4 py-3 border-b flex items-center justify-between">
+            <h3 className="font-bold text-gray-800">Receipts waiting to send</h3>
+            <button type="button" onClick={() => setShowPendingReceipts(false)} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+          </div>
+          <div className="overflow-y-auto p-4 space-y-3">
+            {pendingReceipts.length === 0 && (
+              <p className="text-sm text-gray-500 text-center py-6">Nothing pending — all sent.</p>
+            )}
+            {pendingReceipts.map((r) => {
+              const sending = sendingReceiptId === r._offline_id;
+              return (
+                <div key={r._offline_id} className="border rounded-xl p-3">
+                  <div className="font-semibold text-sm text-gray-800">{r.clientName || "Quick sale"}</div>
+                  <div className="text-xs text-gray-500 mb-2">
+                    ${fmt(r.payload?.saleTotal)} · {new Date(r._offline_timestamp).toLocaleString()}
+                  </div>
+                  <div className="flex gap-2">
+                    {r.telefono && (
+                      <button
+                        type="button"
+                        disabled={sending}
+                        onClick={() => sendPendingReceipt(r, "sms")}
+                        className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold py-2 rounded-lg"
+                      >
+                        {sending ? "Sending..." : "💬 Send SMS"}
+                      </button>
+                    )}
+                    {r.email && (
+                      <button
+                        type="button"
+                        disabled={sending}
+                        onClick={() => sendPendingReceipt(r, "email")}
+                        className="flex-1 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white text-xs font-bold py-2 rounded-lg"
+                      >
+                        {sending ? "Sending..." : "✉️ Send Email"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => dismissPendingReceipt(r)}
+                      className="px-3 text-xs font-bold text-gray-500 hover:text-gray-700"
+                    >
+                      Skip
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // ---- Invoice email — auto-sent when the client has an email on file;
   // otherwise the POS Actions screen asks for one (walk-in or missing email).
@@ -4683,6 +4807,45 @@ if (!saleIsOffline && selectedClient?.id && amountToCreditCheck > 0.0001) {
             }
           }
 
+          // The SMS/email receipt can't be sent right now (no network for the
+          // SMS/email provider) — queue it so the UI can remind the cashier
+          // once the connection is back, instead of just dropping it silently.
+          if (selectedClient?.telefono || selectedClient?.email) {
+            try {
+              const totalOwed_offline = oldDebt_offline + saleTotalWithTax;
+              const change_offline = Math.max(0, Number((paid_offline - totalOwed_offline).toFixed(2)));
+              const oldDebtRemaining_offline = Math.max(0, Number((oldDebt_offline - payOldDebt_offline).toFixed(2)));
+              const newDue_offline = Number((oldDebtRemaining_offline + pendingFromSale_offline).toFixed(2));
+              await guardarReciboPendiente({
+                clientName: selectedClient?.nombre || "",
+                telefono: selectedClient?.telefono || "",
+                email: selectedClient?.email || "",
+                payload: {
+                  saleId: transactionId,
+                  clientName: selectedClient?.nombre || "",
+                  creditNumber: getCreditNumber(selectedClient),
+                  dateStr: new Date().toLocaleString(),
+                  pointOfSaleName: van?.nombre || van?.alias || `Van ${van?.id || ""}`,
+                  items: cartSafe.map((p) => ({
+                    name: p.nombre,
+                    qty: p.cantidad,
+                    unit: p.precio_unitario,
+                    subtotal: p.cantidad * p.precio_unitario,
+                  })),
+                  saleTotal: saleTotalWithTax,
+                  paid: paidForSale_offline + payOldDebt_offline,
+                  change: change_offline,
+                  prevBalance: oldDebt_offline,
+                  saleRemaining: pendingFromSale_offline,
+                  newDue: newDue_offline,
+                },
+              });
+              await refreshPendingReceipts();
+            } catch (reciboErr) {
+              console.warn('No se pudo encolar el recibo offline (no bloquea la venta):', reciboErr?.message);
+            }
+          }
+
           toast.info(`Sale saved offline — ${fmt(saleTotalWithTax)} for ${selectedClient?.nombre || 'Quick Sale'}. Will sync automatically when connection is restored.`, 6000);
 
           if (currentPendingId) {
@@ -5774,6 +5937,7 @@ function renderStepClient() {
             }`}>
               {isOffline ? "Offline" : "Ready offline"} · {offlineReady.clients} clients · {offlineReady.products} products
               {offlinePendingCount > 0 && ` · ${offlinePendingCount} pending`}
+              {pendingReceipts.length > 0 && ` · ${pendingReceipts.length} receipt${pendingReceipts.length > 1 ? "s" : ""} to send`}
             </div>
             {(globalSyncError || offlineReady.error) && (
               <div className="text-[11px] text-red-700 truncate">
@@ -5807,6 +5971,15 @@ function renderStepClient() {
           >
             {globalSyncing ? "Syncing..." : "Sync Now"}
           </button>
+          {pendingReceipts.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowPendingReceipts(true)}
+              className="px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold"
+            >
+              Send receipts ({pendingReceipts.length})
+            </button>
+          )}
         </div>
       </div>
     </details>
@@ -8265,6 +8438,7 @@ function renderStepPayment() {
         <div className="bg-white rounded-xl shadow-lg p-4 sm:p-6 lg:pb-20">
           {modalPendingSales && renderPendingSalesModal()}
           {showQRModal && renderQRModal()}
+          {renderPendingReceiptsModal()}
 
         {!!pendingAgreementData?.waiting && <Suspense fallback={null}><AgreementModal
             isOpen={!!pendingAgreementData?.waiting}
