@@ -29,6 +29,7 @@ import { useProductosHabituales } from "./hooks/useProductosHabituales";
 import { useSyncGlobal } from "./hooks/SyncContext";
 import { checkServerReachable, reportConnectionFailure } from "./utils/networkStatus";
 import { sendInvoiceEmailForVenta } from "./lib/invoiceEmail";
+import { resolveTenantBrand } from "./lib/tenantBrand";
 import { fetchAllCustomersForOffline } from "./utils/offlinePreparation";
 import {
   createTerminalPaymentSession,
@@ -440,13 +441,13 @@ function buildMailtoUrl(to, subject, body) {
   return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-async function sendEmailSmart({ to, subject, html, text }) {
+async function sendEmailSmart({ to, subject, html, text, from, company }) {
   if (!to) return { ok: false, reason: "missing_email" };
 
   if (EMAIL_MODE === "edge") {
     try {
       const { data, error } = await supabase.functions.invoke("send-receipt", {
-        body: { to, subject, html, text, from: COMPANY_EMAIL, company: COMPANY_NAME },
+        body: { to, subject, html, text, from: from || COMPANY_EMAIL, company: company || COMPANY_NAME },
       });
       if (error) throw error;
       return { ok: true, via: "edge", data };
@@ -493,7 +494,12 @@ function printThermalReceipt(payload) {
     creditLimit, availableBefore, availableAfter,
     // payment breakdown (populated from saveSale)
     paymentMethod, pagoEfectivo, pagoTarjeta, pagoTransferencia,
+    // Tenant branding — falls back to Tools4Care's own constants below when
+    // absent, so any caller that doesn't pass these keeps today's output.
+    companyName, companyEmail,
   } = payload || {};
+  const brandName = companyName || COMPANY_NAME;
+  const brandEmail = companyEmail || COMPANY_EMAIL;
 
   const fmtR = (n) => `$${Number(n || 0).toFixed(2)}`;
 
@@ -589,10 +595,10 @@ function printThermalReceipt(payload) {
 </head><body>
 
 <!-- ═══ HEADER ═══════════════════════════════════════════ -->
-<div class="center bold" style="font-size:19px;letter-spacing:3px;margin-bottom:1px;">${COMPANY_NAME}</div>
+<div class="center bold" style="font-size:19px;letter-spacing:3px;margin-bottom:1px;">${brandName}</div>
 ${COMPANY_ADDRESS ? `<div class="center" style="font-size:10px;">${COMPANY_ADDRESS}</div>` : ""}
 ${COMPANY_PHONE ? `<div class="center" style="font-size:10px;">Tel: ${COMPANY_PHONE}</div>` : ""}
-<div class="center" style="font-size:10px;">${COMPANY_EMAIL}</div>
+<div class="center" style="font-size:10px;">${brandEmail}</div>
 
 <div class="divider-solid"></div>
 
@@ -683,13 +689,13 @@ ${Number(creditLimit||0) > 0 ? `
 <!-- ═══ FOOTER ════════════════════════════════════════════ -->
 <div class="footer">
   <div class="tagline">★ Thank you for your business! ★</div>
-  <div>${COMPANY_NAME}</div>
+  <div>${brandName}</div>
   <div class="policy">
     Returns accepted within 7 days<br>
     with original receipt • Unused condition<br>
     No returns on opened products
   </div>
-  <div style="margin-top:4px;font-size:10px;color:#000;">${COMPANY_EMAIL}</div>
+  <div style="margin-top:4px;font-size:10px;color:#000;">${brandEmail}</div>
 </div>
 
 <!-- Feed paper before cut -->
@@ -774,6 +780,7 @@ function composeReceiptMessageEN(payload) {
     availableAfter,
     creditScore,
     storeUrl,
+    companyName,
   } = payload;
 
   const remainingThisSale = Number.isFinite(Number(saleRemaining))
@@ -781,7 +788,7 @@ function composeReceiptMessageEN(payload) {
     : 0;
 
   const lines = [];
-  lines.push(`${COMPANY_NAME} — Receipt`);
+  lines.push(`${companyName || COMPANY_NAME} — Receipt`);
   lines.push(`Date: ${dateStr}`);
   if (saleId) lines.push(`Ref: #${saleId.slice(0,8).toUpperCase()}`);
   if (pointOfSaleName) lines.push(`Point of sale: ${pointOfSaleName}`);
@@ -3763,7 +3770,9 @@ function clearSale() {
     const hasPhone = !!effectiveClient.telefono;
     const hasEmail = !!effectiveClient.email;
 
-    const subject = `${COMPANY_NAME} — Receipt ${new Date().toLocaleDateString()}`;
+    const brandName = payload?.companyName || COMPANY_NAME;
+    const brandEmail = payload?.companyEmail || COMPANY_EMAIL;
+    const subject = `${brandName} — Receipt ${new Date().toLocaleDateString()}`;
     const text = composeReceiptMessageEN(payload);
     const html = text;
 
@@ -3775,7 +3784,7 @@ function clearSale() {
         const res = await sendSmsIfPossible({ phone: effectiveClient.telefono, text });
         if (res.copied) toast.info("Text copied — open your Messages app and paste.");
       } else if (wants === "email" && hasEmail) {
-        const res = await sendEmailSmart({ to: effectiveClient.email, subject, html, text });
+        const res = await sendEmailSmart({ to: effectiveClient.email, subject, html, text, from: brandEmail, company: brandName });
         if (res?.via === "mailto-copy") toast.info("Email content copied — open your email app and paste.");
         else if (res?.ok) toast.success("Receipt sent successfully.");
       }
@@ -4953,6 +4962,11 @@ if (pagoMinimoReq > 0 && paid + creditToOldDebtNow < pagoMinimoReq) {
         ? await getCxcCliente(selectedClient.id)
         : null;
 
+      // Tenant-owned sales get their own business name/email on the
+      // receipt instead of Tools4Care's; resolveTenantBrand() falls back to
+      // Tools4Care's own fields for anything the tenant hasn't set yet.
+      const receiptBrand = isTenantUser ? await resolveTenantBrand(usuario.tenant_id) : null;
+
       const payload = {
         saleId: ventaId,
         clientName: selectedClient?.nombre || "",
@@ -4987,6 +5001,11 @@ if (pagoMinimoReq > 0 && paid + creditToOldDebtNow < pagoMinimoReq) {
         // other tenants on this platform don't have one, so only promote it
         // on Tools4Care's own receipts.
         storeUrl: !isTenantUser ? "https://tools4care.com/store" : null,
+        // Falls back to COMPANY_NAME/COMPANY_EMAIL (the existing Tools4Care
+        // constants) inside printThermalReceipt/composeReceiptMessageEN when
+        // null, so a non-tenant sale's receipt is unchanged.
+        companyName: receiptBrand?.nombre || null,
+        companyEmail: receiptBrand?.email || null,
       };
 // 🆕 CREAR ACUERDO DE PAGO si hay crédito
       let createdAgreementPlan = null;
