@@ -751,11 +751,16 @@ function openCashDrawer() {
 async function getStockMapForVan(vanId, ids = []) {
   const map = new Map();
   if (!vanId || !Array.isArray(ids) || ids.length === 0) return map;
-  const { data, error } = await supabase
-    .from("stock_van")
-    .select("producto_id,cantidad")
-    .eq("van_id", vanId)
-    .in("producto_id", ids);
+  let data, error;
+  try {
+    ({ data, error } = await withNetworkTimeout(supabase
+      .from("stock_van")
+      .select("producto_id,cantidad")
+      .eq("van_id", vanId)
+      .in("producto_id", ids), 5000));
+  } catch {
+    return map;
+  }
   if (error || !data) return map;
   data.forEach(r => map.set(r.producto_id, Number(r.cantidad || 0)));
   return map;
@@ -2888,12 +2893,12 @@ useEffect(() => {
   const findStockForProducts = async (productsData) => {
     if (!productsData?.length) return [];
     const productIds = productsData.map(p => p.id);
-    const { data: stockData, error: stockErr } = await supabase
+    const { data: stockData, error: stockErr } = await withNetworkTimeout(supabase
       .from("stock_van")
       .select("producto_id, cantidad")
       .eq("van_id", van.id)
       .in("producto_id", productIds)
-      .gt("cantidad", 0);
+      .gt("cantidad", 0), 5000);
     if (stockErr) throw stockErr;
 
     const stockMap = new Map((stockData || []).map(s => [s.producto_id, Number(s.cantidad || 0)]));
@@ -2921,11 +2926,11 @@ useEffect(() => {
       const compactFilter = compactSearchTerm(rawFilter).toLowerCase();
 
       if (codeLike && filterVariants.length > 0) {
-        const { data: exactProducts, error: exactErr } = await supabase
+        const { data: exactProducts, error: exactErr } = await withNetworkTimeout(supabase
           .from("productos")
           .select("id, nombre, precio, codigo, marca, descuento_pct, bulk_min_qty, bulk_unit_price")
           .in("codigo", filterVariants)
-          .limit(20);
+          .limit(20), 5000);
 
         if (exactErr) throw exactErr;
         if (productSearchSeqRef.current !== searchId) return;
@@ -2940,11 +2945,11 @@ useEffect(() => {
         }
 
         if (codePrefix) {
-          const { data: prefixedProducts, error: prefixErr } = await supabase
+          const { data: prefixedProducts, error: prefixErr } = await withNetworkTimeout(supabase
             .from("productos")
             .select("id, nombre, precio, codigo, marca, descuento_pct, bulk_min_qty, bulk_unit_price")
             .or(codePrefix)
-            .limit(50);
+            .limit(50), 5000);
 
           if (prefixErr) throw prefixErr;
           if (productSearchSeqRef.current !== searchId) return;
@@ -2965,7 +2970,7 @@ useEffect(() => {
         : filterVariants.map(v => `codigo.ilike.%${v}%`).join(',');
       const textFilter = codeLike ? (compactFilter || filter) : filter;
 
-      const { data, error } = await supabase
+      const { data, error } = await withNetworkTimeout(supabase
         .from("stock_van")
         .select(`
           producto_id,
@@ -2987,27 +2992,27 @@ useEffect(() => {
           `nombre.ilike.%${textFilter}%,${codigoConditions},marca.ilike.%${textFilter}%`,
           { foreignTable: 'productos' }
         )
-        .limit(50);
+        .limit(50), 5000);
 
       if (productSearchSeqRef.current !== searchId) return;
 
       if (error) {
         console.error("Error buscando productos:", error);
-        
-        const { data: stockData } = await supabase
+
+        const { data: stockData } = await withNetworkTimeout(supabase
           .from("stock_van")
           .select("producto_id, cantidad")
           .eq("van_id", van.id)
-          .gt("cantidad", 0);
+          .gt("cantidad", 0), 5000);
 
         if (stockData) {
           const productIds = stockData.map(s => s.producto_id);
-          
-          const { data: productsData } = await supabase
+
+          const { data: productsData } = await withNetworkTimeout(supabase
             .from("productos")
             .select("id, nombre, precio, codigo, marca, descuento_pct, bulk_min_qty, bulk_unit_price")
             .in("id", productIds)
-            .or(`nombre.ilike.%${textFilter}%,${codigoConditions},marca.ilike.%${textFilter}%`);
+            .or(`nombre.ilike.%${textFilter}%,${codigoConditions},marca.ilike.%${textFilter}%`), 5000);
 
           if (productsData) {
             const stockMap = new Map(stockData.map(s => [s.producto_id, s.cantidad]));
@@ -3045,11 +3050,11 @@ useEffect(() => {
         // No está en el inventario de la van — verificar si el producto existe en BD
         setProducts([]);
         const codigoConditionsCheck = filterVariants.map(v => `codigo.ilike.%${v}%`).join(',');
-        const { data: prodCheck } = await supabase
+        const { data: prodCheck } = await withNetworkTimeout(supabase
           .from("productos")
           .select("id")
           .or(`nombre.ilike.%${textFilter}%,${codigoConditionsCheck},marca.ilike.%${textFilter}%`)
-          .limit(1);
+          .limit(1), 5000);
 
         if (prodCheck && prodCheck.length > 0) {
           // Existe en BD pero no en esta van (o sin stock)
@@ -3063,6 +3068,7 @@ useEffect(() => {
       }
     } catch (err) {
       console.error("Error en búsqueda:", err);
+      reportConnectionFailure();
       const cachedInventory = allProducts.length > 0 ? allProducts : await obtenerInventarioVan(van.id);
       const cachedResults = filterProductRowsLocal(cachedInventory, rawFilter, { inStockOnly: true, limit: 50 });
 
