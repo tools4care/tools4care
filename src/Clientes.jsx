@@ -18,6 +18,7 @@ import { usePermisos } from "./hooks/usePermisos";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import QRCode from "qrcode";
 import { loadPdfLibs } from "./utils/lazyPdf";
+import { resolveTenantBrand } from "./lib/tenantBrand";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useStoreMode } from "./hooks/useStoreMode";
 import { useUsuario } from "./UsuarioContext";
@@ -577,13 +578,13 @@ function buildMailtoUrl(to, subject, body) {
   if (!to) return null;
   return `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
-async function sendEmailSmart({ to, subject, html, text }) {
+async function sendEmailSmart({ to, subject, html, text, from, company }) {
   if (!to) return { ok: false, reason: "missing_email" };
 
   if (EMAIL_MODE === "edge") {
     try {
       const { data, error } = await supabase.functions.invoke("send-receipt", {
-        body: { to, subject, html, text, from: COMPANY_EMAIL, company: COMPANY_NAME },
+        body: { to, subject, html, text, from: from || COMPANY_EMAIL, company: company || COMPANY_NAME },
       });
       if (error) throw error;
       return { ok: true, via: "edge", data };
@@ -618,9 +619,9 @@ async function askChannel({ hasPhone, hasEmail, confirmFn }) {
   const ok = await confirmFn("Send receipt via SMS?", { confirmLabel: "Send SMS", cancelLabel: "Skip" });
   return ok ? "sms" : null;
 }
-function composePaymentMessageEN({ clientName, creditNumber, dateStr, amount, prevBalance, newBalance, pointOfSaleName, payments = [], creditScore, creditLimit, availableCredit, storeUrl }) {
+function composePaymentMessageEN({ clientName, creditNumber, dateStr, amount, prevBalance, newBalance, pointOfSaleName, payments = [], creditScore, creditLimit, availableCredit, storeUrl, companyName }) {
   const lines = [];
-  lines.push(`${COMPANY_NAME} — Payment Receipt`);
+  lines.push(`${companyName || COMPANY_NAME} — Payment Receipt`);
   lines.push(`Date: ${dateStr}`);
   if (pointOfSaleName) lines.push(`Point of sale: ${pointOfSaleName}`);
   if (clientName) lines.push(`Customer: ${clientName} (Credit #${creditNumber || "—"})`);
@@ -1391,9 +1392,10 @@ const fetchPage = async (opts = {}) => {
     if (!clienteSeleccionado) return;
     const { jsPDF, autoTable } = await loadPdfLibs();
     const doc = new jsPDF();
-    const businessName = "Tools4Care";
-    const businessAddress = "108 Lafayette St, Salem, MA 01970";
-    const businessPhone = "(978) 594-1624";
+    const brand = usuario?.tenant_id ? await resolveTenantBrand(usuario.tenant_id) : null;
+    const businessName = brand?.nombre || "Tools4Care";
+    const businessAddress = brand?.direccion || "108 Lafayette St, Salem, MA 01970";
+    const businessPhone = brand?.telefono || "(978) 594-1624";
 
     const ventasInRange = (resumen.ventas || []).filter((v) => {
       if (!range?.start && !range?.end) return true;
@@ -4176,9 +4178,11 @@ let restante = pago;
                 {cliente?.telefono && (
                   <button
                     onClick={async () => {
+                      const brand = isTenantUser ? await resolveTenantBrand(usuario.tenant_id) : null;
                       const text = composePaymentMessageEN({
                         ...receiptData,
                         storeUrl: !isTenantUser ? "https://tools4care.com/store" : null,
+                        companyName: brand?.nombre || null,
                       });
                       const res = await sendSmsIfPossible({ phone: cliente.telefono, text });
                       if (res?.copied) toast.info("Text copied — open Messages and paste.");
@@ -4193,12 +4197,15 @@ let restante = pago;
                 {cliente?.email && (
                   <button
                     onClick={async () => {
-                      const subject = `${COMPANY_NAME} — Payment ${new Date().toLocaleDateString()}`;
+                      const brand = isTenantUser ? await resolveTenantBrand(usuario.tenant_id) : null;
+                      const brandName = brand?.nombre || COMPANY_NAME;
+                      const subject = `${brandName} — Payment ${new Date().toLocaleDateString()}`;
                       const text = composePaymentMessageEN({
                         ...receiptData,
                         storeUrl: !isTenantUser ? "https://tools4care.com/store" : null,
+                        companyName: brand?.nombre || null,
                       });
-                      const res = await sendEmailSmart({ to: cliente.email, subject, html: text, text });
+                      const res = await sendEmailSmart({ to: cliente.email, subject, html: text, text, from: brand?.email || null, company: brandName });
                       if (res?.via === "mailto-copy") toast.info("Email copied — open your email app and paste.");
                       else toast.success("Email sent!");
                       onClose();
