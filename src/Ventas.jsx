@@ -1406,13 +1406,13 @@ useEffect(() => {
     try {
       const [clientes, { data: inventario, error: inventoryError }] = await Promise.all([
         fetchAllCustomersForOffline(supabase, { view: CLIENT_BALANCE_VIEW }),
-        supabase
+        withNetworkTimeout(supabase
           .from("stock_van")
           .select("producto_id,cantidad, productos:productos!inner(id,nombre,precio,codigo,marca,descuento_pct,bulk_min_qty,bulk_unit_price)")
           .eq("van_id", van.id)
           .gt("cantidad", 0)
           .order("nombre", { ascending: true, foreignTable: "productos" })
-          .limit(1200),
+          .limit(1200), 8000),
       ]);
 
       if (inventoryError) throw new Error(`Inventory: ${inventoryError.message}`);
@@ -1469,11 +1469,16 @@ useEffect(() => {
   useEffect(() => {
     if (!van?.id || isOffline) return;
     if (offlineReady.loading) return;
-    if (offlineReady.error) return;
     const lastPreparedMs = offlineReady.lastPrepared ? new Date(offlineReady.lastPrepared).getTime() : 0;
     const cacheFresh = lastPreparedMs && Date.now() - lastPreparedMs < OFFLINE_REFRESH_MS;
-    if (offlineReady.clients > 0 && offlineReady.products > 0 && cacheFresh) return;
-    const timer = setTimeout(() => prepareOfflineData({ silent: true }), 1200);
+    // A failed attempt (e.g. one flaky moment on a mobile connection) used to
+    // permanently stop auto-retry for the rest of the session — the only way
+    // out was the manual "Prepare Offline" button. Instead, back off and try
+    // again on its own so a brief bad patch doesn't leave the offline cache
+    // stale (or never populated) for the whole shift.
+    if (offlineReady.clients > 0 && offlineReady.products > 0 && cacheFresh && !offlineReady.error) return;
+    const delay = offlineReady.error ? 30000 : 1200;
+    const timer = setTimeout(() => prepareOfflineData({ silent: true }), delay);
     return () => clearTimeout(timer);
   }, [van?.id, isOffline, offlineReady.clients, offlineReady.products, offlineReady.lastPrepared, offlineReady.loading, offlineReady.error, prepareOfflineData]);
 
