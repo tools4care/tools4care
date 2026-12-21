@@ -543,6 +543,17 @@ function isIOS() {
   const ua = navigator.userAgent || navigator.vendor || "";
   return /iPad|iPhone|iPod|Macintosh/.test(ua);
 }
+
+// Desktop browsers (Windows, Linux, and most Mac setups) have no handler for
+// the sms: scheme — clicking the link is a silent no-op, not an error, so
+// sendSmsIfPossible() would otherwise report "opened: true" as if the text
+// had actually gone out. Only attempt the deep link on an actual
+// phone/tablet; everywhere else, copy the message so the cashier can see
+// clearly that they need to send it themselves.
+function isMobileDevice() {
+  const ua = navigator.userAgent || navigator.vendor || "";
+  return /iPad|iPhone|iPod|Android/.test(ua);
+}
 function normalizePhoneE164ish(raw, defaultCountry = "1") {
   const digits = String(raw || "").replace(/\D/g, "");
   if (!digits) return "";
@@ -558,6 +569,14 @@ function buildSmsUrl(phone, message) {
 }
 async function sendSmsIfPossible({ phone, text }) {
   if (!phone || !text) return { ok: false, reason: "missing_phone_or_text" };
+  if (!isMobileDevice()) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return { ok: true, copied: true }; // caller shows toast
+    } catch {
+      return { ok: false, reason: "clipboard_failed" };
+    }
+  }
   const href = buildSmsUrl(phone, text);
   if (!href) return { ok: false, reason: "invalid_sms_url" };
   try {
@@ -2015,7 +2034,7 @@ const fetchPage = async (opts = {}) => {
                 <div className="relative md:col-span-2">
                   <label className="flex items-center gap-2 font-bold text-gray-700 mb-2">
                     <Building2 size={18} />
-                    Barbershop
+                    {usuario?.tenant_id ? "Business (optional)" : "Barbershop"}
                   </label>
                   <input
                     name="negocio"
@@ -2024,12 +2043,12 @@ const fetchPage = async (opts = {}) => {
                     onChange={handleChange}
                     onFocus={() => setShopSuggestionField("name")}
                     onBlur={() => window.setTimeout(() => setShopSuggestionField(""), 150)}
-                    placeholder="Type or choose the barbershop"
+                    placeholder={usuario?.tenant_id ? "Business name (optional)" : "Type or choose the barbershop"}
                     autoComplete="off"
                   />
                   {form.barberia_id && (
                     <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-700">
-                      <Check size={14} /> Linked to this barbershop
+                      <Check size={14} /> {usuario?.tenant_id ? "Linked to this business" : "Linked to this barbershop"}
                     </div>
                   )}
                   {shopSuggestionField === "name" && shopNameSuggestions.length > 0 && (

@@ -401,6 +401,17 @@ function isIOS() {
   return /iPad|iPhone|iPod|Macintosh/.test(ua);
 }
 
+// Desktop browsers (Windows, Linux, and most Mac setups) have no handler
+// for the sms: scheme — clicking the link is a silent no-op, not an error,
+// so sendSmsIfPossible() would otherwise report "opened: true" as if the
+// text had actually gone out. Only attempt the deep link on an actual
+// phone/tablet; everywhere else, copy the message so the cashier can see
+// clearly that they need to send it themselves.
+function isMobileDevice() {
+  const ua = navigator.userAgent || navigator.vendor || "";
+  return /iPad|iPhone|iPod|Android/.test(ua);
+}
+
 function normalizePhoneE164ish(raw, defaultCountry = "1") {
   const digits = String(raw || "").replace(/\D/g, "");
   if (!digits) return "";
@@ -418,6 +429,14 @@ function buildSmsUrl(phone, message) {
 
 async function sendSmsIfPossible({ phone, text }) {
   if (!phone || !text) return { ok: false, reason: "missing_phone_or_text" };
+  if (!isMobileDevice()) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return { ok: true, copied: true }; // caller shows toast
+    } catch {
+      return { ok: false, reason: "clipboard_failed" };
+    }
+  }
   const href = buildSmsUrl(phone, text);
   if (!href) return { ok: false, reason: "invalid_sms_url" };
   try {
