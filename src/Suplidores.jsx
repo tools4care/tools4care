@@ -225,6 +225,8 @@ function formToPayload(f) {
     telefono: f.telefonoDb || null,
     direccion: (f.direccion || "").trim() || null,
     email: (f.email || "").trim() || null,
+    website: (f.website || "").trim() || null,
+    terminos: (f.terminos || "").trim() || null,
     notas,
   };
 }
