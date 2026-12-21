@@ -1062,10 +1062,6 @@ export default function Productos() {
   async function imprimirEtiqueta(prod, opts = {}) {
     if (!prod) return;
 
-    const LABEL_W = opts.widthMm || "100mm";
-    const LABEL_H = opts.heightMm || "60mm";
-    const MARGIN = opts.marginMm || "6mm";
-
     const fmtMoney = (n) => `$${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
     const name = String(prod.nombre || "").toUpperCase();
@@ -1077,6 +1073,19 @@ export default function Productos() {
     if (!code) {
       toast.warning("Este producto no tiene código/UPC. Usa 'Generate Code' para asignar uno.");
       return;
+    }
+
+    // Edwin prints on a regular letter-size printer, several small labels
+    // per sheet (like an Avery sticker sheet) rather than one label per
+    // "page" sized to the label itself — the old @page: 100mm x 60mm
+    // approach wasn't being honored when printing/saving to PDF, leaving
+    // the label stranded in a corner of a full Letter page with blank
+    // space and a stray second page.
+    let qty = opts.quantity;
+    if (!qty) {
+      const input = window.prompt("How many labels do you want to print?", "30");
+      if (input === null) return; // cancelled
+      qty = Math.max(1, Math.min(100, parseInt(input, 10) || 1));
     }
 
     let format = "CODE128";
@@ -1112,41 +1121,59 @@ export default function Productos() {
       toast.warning("No se pudo generar la imagen del código de barras — se imprimirá solo el texto.");
     }
 
+    const oneLabel = `
+    <div class="label">
+      <div class="row">
+        <div class="name-wrap">
+          <div class="name">${safe(name)}</div>
+          <div class="meta">${safe([brand, size].filter(Boolean).join(" - "))}</div>
+        </div>
+        <div class="price">${safe(price)}</div>
+      </div>
+      <div class="barcode-wrap">${barcodeSvgMarkup}</div>
+      <div class="upc">${safe(code)}</div>
+    </div>`;
+
     const html = `<!doctype html>
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>Label - ${safe(name)}</title>
+  <title>Labels - ${safe(name)}</title>
   <style>
-    @page { size: ${LABEL_W} ${LABEL_H}; margin: ${MARGIN}; }
+    @page { size: letter; margin: 0.4in 0.25in; }
     * { box-sizing: border-box; }
     html, body { margin: 0; padding: 0; }
     body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; color: #111; }
-    .label { width: ${LABEL_W}; height: calc(${LABEL_H} - 0mm); display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
-    .row { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
-    .name { font-weight: 800; font-size: 18px; line-height: 1.1; }
-    .meta { font-size: 11px; color: #555; margin-top: 2px; }
-    .price { font-weight: 900; font-size: 30px; line-height: 1; white-space: nowrap; }
-    .barcode-wrap { display: flex; justify-content: center; align-items: center; margin-top: 4px; }
-    .barcode-wrap svg { width: 100%; max-width: 100%; }
-    .upc { font-family: ui-monospace; font-size: 12px; text-align: center; margin-top: 2px; }
-    .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; font-size: 10px; color: #6b7280; }
+    .sheet {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(2.5in, 1fr));
+      gap: 0.1in;
+    }
+    .label {
+      border: 1px dashed #bbb;
+      border-radius: 4px;
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      overflow: hidden;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      height: 1.3in;
+    }
+    .row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: start; }
+    .name-wrap { min-width: 0; }
+    .name { font-weight: 800; font-size: 12px; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .meta { font-size: 8px; color: #555; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .price { font-weight: 900; font-size: 16px; line-height: 1; white-space: nowrap; }
+    .barcode-wrap { display: flex; justify-content: center; align-items: center; flex: 1; min-height: 0; }
+    .barcode-wrap svg { width: 100%; height: 100%; max-width: 100%; }
+    .upc { font-family: ui-monospace; font-size: 9px; text-align: center; }
   </style>
 </head>
 <body>
-  <div class="label">
-    <div class="row">
-      <div>
-        <div class="name">${safe(name)}</div>
-        <div class="meta">${safe([brand, size].filter(Boolean).join(" - "))}</div>
-      </div>
-      <div class="price">${safe(price)}</div>
-    </div>
-
-    <div class="barcode-wrap">${barcodeSvgMarkup}</div>
-    <div class="upc">${safe(code)}</div>
-
-    <div class="footer"><div>Printed: ${safe(new Date().toLocaleString())}</div><div>${safe(brand || "")}</div></div>
+  <div class="sheet">
+    ${Array(qty).fill(oneLabel).join("\n")}
   </div>
   <script>
     setTimeout(() => { try { window.print(); } catch(e) {} }, 150);
