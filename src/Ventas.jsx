@@ -7991,9 +7991,9 @@ function renderStepPayment() {
           </div>
         </div>
         {change > 0 && (
-          <div className="border-t border-emerald-200 bg-emerald-50 px-5 py-3 flex items-center justify-between">
-            <span className="font-semibold text-emerald-800">Change to return</span>
-            <span className="text-2xl font-black text-emerald-700">{fmt(change)}</span>
+          <div className="border-t border-emerald-200 bg-emerald-600 px-5 py-4 flex flex-col items-center justify-center text-center">
+            <span className="text-[13px] font-black uppercase tracking-wide text-emerald-50">💵 Change to return</span>
+            <span className="text-4xl font-black text-white leading-tight">{fmt(change)}</span>
           </div>
         )}
         {hasClientAccount && amountToCredit > 0 && (
