@@ -7751,7 +7751,13 @@ function renderStepPayment() {
         <div className="px-5 pb-4 space-y-3">
           {payments.map((p, i) => (
             <div className={`${i > 0 ? "pt-3 border-t border-gray-100" : ""}`} key={i}>
-              <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(150px,190px)_auto] gap-2 items-center">
+              {/* The payment method rarely changes from the default and only
+                  needs to show an icon + short label, so it gets a smaller,
+                  fixed column on wider screens (mouse/tablet) — the amount
+                  field is what the cashier actually looks at and types into
+                  on every sale, so it gets the larger, flexible share
+                  instead of being squeezed next to an oversized dropdown. */}
+              <div className="grid grid-cols-1 sm:grid-cols-[minmax(110px,140px)_minmax(0,1fr)_auto] gap-2 items-center">
                 {p?.toAR ? (
                   <div className="sm:col-span-3 border border-amber-200 bg-amber-50 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
@@ -7786,7 +7792,7 @@ function renderStepPayment() {
                     </select>
 
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-semibold">$</span>
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 font-bold text-lg">$</span>
                       <input
                         aria-label={`Payment amount ${i + 1}`}
                         inputMode="decimal"
@@ -7809,7 +7815,7 @@ function renderStepPayment() {
                             handleChangePayment(i, "monto", !isNaN(num) && num > 0 ? Number(num.toFixed(2)) : 0);
                           }
                         }}
-                        className="w-full border border-gray-300 rounded-xl pl-7 pr-3 py-3 text-right text-lg font-bold text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none disabled:bg-emerald-50 disabled:border-emerald-300 disabled:text-emerald-800 disabled:cursor-not-allowed"
+                        className="w-full border border-gray-300 rounded-xl pl-7 pr-3 py-3.5 text-right text-2xl font-black text-gray-900 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none disabled:bg-emerald-50 disabled:border-emerald-300 disabled:text-emerald-800 disabled:cursor-not-allowed"
                         placeholder="0.00"
                       />
                     </div>
