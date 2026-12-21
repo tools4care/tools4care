@@ -3562,7 +3562,12 @@ let restante = pago;
                   <div className="text-xs text-slate-500">Choose a method and confirm each amount.</div>
                 </div>
                 <div className="space-y-3 p-4">
-                  <div className="grid gap-3 sm:grid-cols-[minmax(0,1.35fr)_minmax(180px,0.65fr)]">
+                  {/* Same rebalance as the Ventas.jsx payment row: the method
+                      selector rarely changes and only needs a short label,
+                      while the amount field is what gets typed into on every
+                      payment — give it the larger, flexible column instead
+                      of the smaller fixed one. */}
+                  <div className="grid gap-3 sm:grid-cols-[minmax(110px,160px)_minmax(0,1fr)]">
                     <div>
                       <label className="mb-1.5 block text-xs font-black uppercase tracking-wide text-slate-500">Payment method</label>
                       <select

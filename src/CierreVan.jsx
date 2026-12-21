@@ -2079,22 +2079,22 @@ useEffect(() => {
               <div key={g._key} className="border border-orange-100 bg-orange-50/40 rounded-xl p-3">
                 <div className="grid grid-cols-1 sm:grid-cols-[140px_1fr_120px_auto] gap-2">
                   <select value={g.categoria} onChange={(e) => updateGasto(g._key, "categoria", e.target.value)}
-                    className="border rounded-lg px-2 py-2 text-sm bg-white">
+                    className="border rounded-lg px-2 py-3 text-sm bg-white">
                     {EXPENSE_CATEGORIES_VAN.map((c) => (
                       <option key={c.value} value={c.value}>{c.icon} {c.label}</option>
                     ))}
                   </select>
                   <input type="text" placeholder="Expense description" value={g.descripcion}
                     onChange={(e) => updateGasto(g._key, "descripcion", e.target.value)}
-                    className="border rounded-lg px-3 py-2 text-sm min-w-0" />
+                    className="border rounded-lg px-3 py-3 text-sm min-w-0" />
                   <div className="relative">
                     <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400">$</span>
                     <input type="text" inputMode="decimal" pattern="[0-9]*[.]?[0-9]{0,2}" placeholder="0.00" value={g.monto}
                       onChange={(e) => updateGasto(g._key, "monto", sanitizeMoneyInput(e.target.value))}
-                      className="border rounded-lg pl-6 pr-2 py-2 text-sm w-full font-semibold" />
+                      className="border rounded-lg pl-6 pr-2 py-3 text-sm w-full font-semibold" />
                   </div>
                   <button type="button" onClick={() => removeGasto(g._key)}
-                    className="p-2 rounded-lg text-red-400 hover:bg-red-50 hover:text-red-600">
+                    className="p-3 rounded-lg text-red-400 hover:bg-red-50 hover:text-red-600">
                     <X size={16} />
                   </button>
                 </div>
