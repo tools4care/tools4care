@@ -384,7 +384,7 @@ export default function App() {
             <Route path="alquileres" element={<Alquileres />} />
 
             {/* 🧾 TAX / IMPUESTOS */}
-            <Route path="tax" element={<AdminRoute><TaxConfig /></AdminRoute>} />
+            <Route path="tax" element={<PrivilegedRoute><TaxConfig /></PrivilegedRoute>} />
             <Route path="business-settings" element={<PrivilegedRoute><BusinessSettings /></PrivilegedRoute>} />
             <Route path="credit-policy-announcement" element={<PrivilegedRoute><CreditPolicyAnnouncement /></PrivilegedRoute>} />
             <Route path="business-info" element={<AdminRoute><BusinessInfoAdmin /></AdminRoute>} />
