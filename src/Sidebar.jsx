@@ -93,6 +93,11 @@ export default function Sidebar() {
     { key: "alquileres",    to: "/alquileres",    icon: <Wrench        {...iconProps} />, gradient: "from-emerald-500 to-teal-600",  text: "Equipment Rentals" },
     { key: "suplidores",    to: "/suplidores",    icon: <UserCircle    {...iconProps} />, gradient: "from-indigo-400 to-blue-600",   text: "Suppliers" },
     ...(storeMode && isAdmin ? [{ key: "tax", to: "/tax", icon: <Gear {...iconProps} />, gradient: "from-slate-500 to-slate-700", text: "Store Settings" }] : []),
+    // A tenant's own van (not storeMode) needs this too — without it there
+    // was no way at all for a tenant owner (provisioned as "supervisor",
+    // not "admin") to ever reach or even see tax configuration for their
+    // business.
+    ...(!storeMode && usuario?.tenant_id && (isAdmin || isSupervisor) ? [{ key: "tax-tenant", to: "/tax", icon: <Gear {...iconProps} />, gradient: "from-slate-500 to-slate-700", text: "Tax Settings" }] : []),
     ...(usuario?.tenant_id && (isAdmin || isSupervisor) ? [{ key: "business", to: "/business-settings", icon: <Gear {...iconProps} />, gradient: "from-slate-500 to-slate-700", text: "Business Settings" }] : []),
     ...(!usuario?.tenant_id && (isAdmin || isSupervisor) ? [{ key: "credit-policy", to: "/credit-policy-announcement", icon: <CreditCard {...iconProps} />, gradient: "from-amber-500 to-orange-600", text: "Credit Policy Announcement" }] : []),
   ];
@@ -102,10 +107,10 @@ export default function Sidebar() {
   // explicit module allowlist does not yet contain the new key.
   const serviceKeys = new Set(["suscripciones", "alquileres"]);
   const financeKeys = new Set(["facturas", "cxc", "reportes"]);
-  const opsKeys = new Set(["inventario", "cierres", "suplidores", "emergencia", "tax", "business", "credit-policy"]);
-  const storeKeys = new Set(["dashboard", "ventas", "register", "returns", "productos", "clientes", "inventario", "facturas", "cxc", "emergencia", "reportes", "cierres", "suplidores", "tax", "business", "credit-policy"]);
+  const opsKeys = new Set(["inventario", "cierres", "suplidores", "emergencia", "tax", "tax-tenant", "business", "credit-policy"]);
+  const storeKeys = new Set(["dashboard", "ventas", "register", "returns", "productos", "clientes", "inventario", "facturas", "cxc", "emergencia", "reportes", "cierres", "suplidores", "tax", "tax-tenant", "business", "credit-policy"]);
   const visibleItems = allMenuItems.filter(item =>
-    (!storeMode || storeKeys.has(item.key)) && (item.key === "emergencia" || item.key === "returns" || item.key === "tax" || item.key === "business" || item.key === "credit-policy" || puedeVerModulo(item.key))
+    (!storeMode || storeKeys.has(item.key)) && (item.key === "emergencia" || item.key === "returns" || item.key === "tax" || item.key === "tax-tenant" || item.key === "business" || item.key === "credit-policy" || puedeVerModulo(item.key))
   );
   const services = visibleItems.filter(item => serviceKeys.has(item.key));
   const finance = visibleItems.filter(item => financeKeys.has(item.key));

@@ -135,6 +135,9 @@ export default function BottomNav() {
     .filter(({ path }) => path !== "/van" || puedeCambiarVan)
     .map((item) => item.path === "/cierres" && storeMode ? { ...item, label: "Store Closeout" } : item);
   const extraMoreItems = [
+    ...(!storeMode && usuario?.tenant_id && (isAdmin || isSupervisor)
+      ? [{ path: "/tax", label: "Tax Settings", icon: Gear, gradient: "from-slate-500 to-slate-700" }]
+      : []),
     ...(usuario?.tenant_id && (isAdmin || isSupervisor)
       ? [{ path: "/business-settings", label: "Business Settings", icon: Gear, gradient: "from-slate-500 to-slate-700" }]
       : []),
