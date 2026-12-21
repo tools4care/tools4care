@@ -1059,7 +1059,7 @@ export default function Productos() {
     cerrarModal();
   }
 
-  function imprimirEtiqueta(prod, opts = {}) {
+  async function imprimirEtiqueta(prod, opts = {}) {
     if (!prod) return;
 
     const LABEL_W = opts.widthMm || "100mm";
@@ -1086,6 +1086,32 @@ export default function Productos() {
 
     const safe = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
+    // Render the barcode here, in the app's own page, instead of loading
+    // JsBarcode from a CDN inside the print popup. The CDN approach had no
+    // error handling at all — if the network was slow/blocked (ad blocker,
+    // offline, firewall), the popup silently showed the blank SVG and the
+    // readable code underneath but no actual scannable barcode, with no
+    // warning to the cashier. Bundling the library locally also means a
+    // label can be printed with zero internet connection, consistent with
+    // the rest of this app's offline support.
+    let barcodeSvgMarkup = "";
+    try {
+      const { default: JsBarcode } = await import("jsbarcode");
+      const svgEl = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      try {
+        JsBarcode(svgEl, code, { format, displayValue: false, lineColor: "#111", margin: 0, marginTop: 0, marginBottom: 0, width: 2, height: 46 });
+      } catch {
+        // The detected format rejected this value (e.g. CODE39's charset
+        // check above is a heuristic, not exact) — CODE128 accepts almost
+        // any input, so fall back to it before giving up on the barcode.
+        JsBarcode(svgEl, code, { format: "CODE128", displayValue: false, lineColor: "#111", margin: 0, marginTop: 0, marginBottom: 0, width: 2, height: 46 });
+      }
+      barcodeSvgMarkup = svgEl.outerHTML;
+    } catch (err) {
+      console.error("No se pudo generar el código de barras:", err);
+      toast.warning("No se pudo generar la imagen del código de barras — se imprimirá solo el texto.");
+    }
+
     const html = `<!doctype html>
 <html>
 <head>
@@ -1102,7 +1128,7 @@ export default function Productos() {
     .meta { font-size: 11px; color: #555; margin-top: 2px; }
     .price { font-weight: 900; font-size: 30px; line-height: 1; white-space: nowrap; }
     .barcode-wrap { display: flex; justify-content: center; align-items: center; margin-top: 4px; }
-    #barcode { width: 100%; max-width: 100%; }
+    .barcode-wrap svg { width: 100%; max-width: 100%; }
     .upc { font-family: ui-monospace; font-size: 12px; text-align: center; margin-top: 2px; }
     .footer { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; font-size: 10px; color: #6b7280; }
   </style>
@@ -1117,20 +1143,13 @@ export default function Productos() {
       <div class="price">${safe(price)}</div>
     </div>
 
-    <div class="barcode-wrap"><svg id="barcode"></svg></div>
+    <div class="barcode-wrap">${barcodeSvgMarkup}</div>
     <div class="upc">${safe(code)}</div>
 
     <div class="footer"><div>Printed: ${safe(new Date().toLocaleString())}</div><div>${safe(brand || "")}</div></div>
   </div>
-  <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
   <script>
-    (function () {
-      const value  = ${JSON.stringify(code)};
-      const format = ${JSON.stringify(format)};
-      const svg = document.getElementById('barcode');
-      JsBarcode(svg, value, { format, displayValue: false, lineColor: "#111", margin: 0, marginTop: 0, marginBottom: 0, width: 2, height: 46 });
-      setTimeout(() => { try { window.print(); } catch(e) {} }, 150);
-    })();
+    setTimeout(() => { try { window.print(); } catch(e) {} }, 150);
   </script>
 </body>
 </html>`;

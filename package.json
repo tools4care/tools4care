@@ -38,6 +38,7 @@
     "framer-motion": "^12.23.12",
     "html2canvas": "^1.4.1",
     "idb": "^8.0.3",
+    "jsbarcode": "^3.12.3",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.2",
     "localforage": "^1.10.0",

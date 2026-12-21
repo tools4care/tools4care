@@ -49,6 +49,7 @@ export default defineConfig({
             if (id.includes('jspdf') || id.includes('html2canvas')) return 'pdf';
             if (id.includes('@stripe')) return 'stripe';
             if (id.includes('qrcode') || id.includes('@zxing') || id.includes('quagga')) return 'scanning';
+            if (id.includes('jsbarcode')) return 'barcode-print';
             if (id.includes('tesseract.js')) return 'ocr';
             if (id.includes('framer-motion')) return 'animation';
             if (id.includes('date-fns') || id.includes('dayjs')) return 'dates';

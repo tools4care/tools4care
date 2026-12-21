@@ -4530,9 +4530,14 @@ export default function Reportes() {
   const { van }     = useVan();
   const { usuario } = useUsuario();
   const [searchParams] = useSearchParams();
+  // Barbershop/route visit tracking is Tools4Care's own feature (barberias
+  // isn't a concept every tenant's business has) — hide the tab for other
+  // tenants instead of showing them an empty, irrelevant report.
+  const isTenantUser = Boolean(usuario?.tenant_id);
+  const visibleTabs = isTenantUser ? TABS.filter((t) => t.id !== "barberias") : TABS;
   const [activeTab, setActiveTab] = useState(() => {
     const requested = searchParams.get("tab");
-    return TABS.some((t) => t.id === requested) ? requested : "cierre_diario";
+    return visibleTabs.some((t) => t.id === requested) ? requested : "cierre_diario";
   });
 
   return (
@@ -4570,7 +4575,7 @@ export default function Reportes() {
           aria-label="Business report sections"
           className="mb-6 grid grid-cols-2 gap-2 rounded-xl border border-gray-200 bg-white p-2 shadow-sm sm:grid-cols-3 lg:grid-cols-6"
         >
-          {TABS.map(({ id, label, icon: Icon, color }) => (
+          {visibleTabs.map(({ id, label, icon: Icon, color }) => (
             <button key={id} onClick={() => setActiveTab(id)} type="button" role="tab"
               aria-selected={activeTab === id} aria-controls={`report-panel-${id}`} title={label}
               className={`flex min-h-12 w-full items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center text-xs font-semibold leading-tight transition-all duration-200 sm:text-sm ${
