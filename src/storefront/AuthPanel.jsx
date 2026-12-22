@@ -24,7 +24,7 @@ export default function AuthPanel({ open, onClose }) {
       } else {
         const { error } = await supabase.auth.signUp({ email, password: pass });
         if (error) throw error;
-        toast.success("Cuenta creada. Revisa tu correo si te piden confirmación.");
+        toast.success("Account created. Check your email if confirmation is required.");
         onClose?.();
       }
     } catch (e) {
@@ -39,7 +39,7 @@ export default function AuthPanel({ open, onClose }) {
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="absolute right-0 top-0 h-full w-full sm:w-[420px] bg-white shadow-2xl p-5">
         <div className="flex items-center justify-between mb-3">
-          <h2 className="font-bold">{mode === "login" ? "Iniciar sesión" : "Crear cuenta"}</h2>
+          <h2 className="font-bold">{mode === "login" ? "Log in" : "Create account"}</h2>
           <button className="w-8 h-8 rounded-full hover:bg-gray-100" onClick={onClose}>✕</button>
         </div>
 
@@ -47,7 +47,7 @@ export default function AuthPanel({ open, onClose }) {
           {err && <div className="p-2 text-sm bg-red-50 text-red-700 rounded">{err}</div>}
           <input
             type="email"
-            placeholder="Correo"
+            placeholder="Email"
             className="w-full border rounded-lg px-3 py-2"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -55,7 +55,7 @@ export default function AuthPanel({ open, onClose }) {
           />
           <input
             type="password"
-            placeholder="Contraseña"
+            placeholder="Password"
             className="w-full border rounded-lg px-3 py-2"
             value={pass}
             onChange={(e) => setPass(e.target.value)}
@@ -66,23 +66,23 @@ export default function AuthPanel({ open, onClose }) {
             disabled={loading}
             className="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white py-2 font-semibold disabled:opacity-60"
           >
-            {loading ? "Procesando…" : (mode === "login" ? "Entrar" : "Registrarme")}
+            {loading ? "Processing…" : (mode === "login" ? "Log in" : "Sign up")}
           </button>
         </form>
 
         <div className="mt-4 text-sm text-gray-600">
           {mode === "login" ? (
             <>
-              ¿No tienes cuenta?{" "}
+              Don't have an account?{" "}
               <button className="text-blue-600 hover:underline" onClick={() => setMode("signup")}>
-                Crear una
+                Create one
               </button>
             </>
           ) : (
             <>
-              ¿Ya tienes cuenta?{" "}
+              Already have an account?{" "}
               <button className="text-blue-600 hover:underline" onClick={() => setMode("login")}>
-                Inicia sesión
+                Log in
               </button>
             </>
           )}
