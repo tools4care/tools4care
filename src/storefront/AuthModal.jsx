@@ -10,7 +10,7 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
-  const [info, setInfo] = useState(""); // ✅ mensaje de confirmación enviada
+  const [info, setInfo] = useState(""); // confirmation-email-sent message
 
   useEffect(() => setTab(mode), [mode]);
 
@@ -46,18 +46,18 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
 
     try {
       if (tab === "signup") {
-        // ✅ Enviamos email con redirect a /auth/callback?next=/store
+        // Send signup email with a redirect to /auth/callback?next=/store
         const { data, error } = await supabase.auth.signUp({
           email,
           password: pass,
           options: {
-            data: { name, role: "customer" }, // metadata útil
+            data: { name, role: "customer" },
             emailRedirectTo: `${window.location.origin}/auth/callback?next=/store`,
           },
         });
         if (error) throw error;
 
-        // Si confirmación está desactivada en Supabase, llega session y entramos directo.
+        // If email confirmation is disabled in Supabase, a session comes back and we sign in directly.
         const sessionUser = data?.session?.user || null;
         const userId = sessionUser?.id || null;
 
@@ -68,9 +68,9 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
           return;
         }
 
-        // Si NO hay sesión (confirmación requerida), mostrar aviso y no cerrar.
+        // If there's no session (confirmation required), show a notice and don't close.
         setInfo(
-          "Te enviamos un enlace de confirmación a tu correo. Ábrelo y serás redirigido para completar el acceso."
+          "We sent a confirmation link to your email. Open it to finish signing in."
         );
         return;
       }
@@ -89,13 +89,13 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
     } catch (e) {
       const msg = String(e?.message || "").toLowerCase();
       if (msg.includes("invalid login")) {
-        setErr("Credenciales inválidas. Revisa tu correo y contraseña.");
+        setErr("Invalid credentials. Check your email and password.");
       } else if (msg.includes("email") && msg.includes("not") && msg.includes("confirmed")) {
-        setErr("Tu email aún no está confirmado. Revisa tu correo y completa la verificación.");
+        setErr("Your email isn't confirmed yet. Check your inbox and finish verifying it.");
       } else if (msg.includes("already") && msg.includes("registered")) {
-        setErr("Este email ya está registrado. Inicia sesión.");
+        setErr("This email is already registered. Please log in instead.");
       } else {
-        setErr(e?.message || "Error de autenticación.");
+        setErr(e?.message || "Authentication error.");
       }
     } finally {
       setLoading(false);
@@ -104,13 +104,40 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
 
   if (!open) return null;
 
+  // After signup, if email confirmation is required there's no session yet
+  // to sign the visitor into — show a dedicated confirmation screen instead
+  // of leaving the same form (still with its submit button) sitting there
+  // looking like nothing happened.
+  if (info) {
+    return (
+      <div className="fixed inset-0 z-[100]">
+        <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+        <div className="absolute inset-0 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-6 text-center">
+            <div className="w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center text-2xl mx-auto mb-4">
+              ✉️
+            </div>
+            <h2 className="text-lg font-bold mb-2">Check your email</h2>
+            <p className="text-sm text-gray-600">{info}</p>
+            <button
+              onClick={onClose}
+              className="mt-5 w-full rounded-lg bg-gray-900 text-white py-2 font-semibold hover:bg-black"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-[100]">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
       <div className="absolute inset-0 flex items-center justify-center p-4">
         <form onSubmit={handleSubmit} className="w-full max-w-md bg-white rounded-2xl shadow-xl p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold">{tab === "signup" ? "Crear cuenta" : "Iniciar sesión"}</h2>
+            <h2 className="text-lg font-bold">{tab === "signup" ? "Create account" : "Log in"}</h2>
             <button type="button" onClick={onClose} className="text-gray-500 hover:text-black">✕</button>
           </div>
 
@@ -120,14 +147,14 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
               className={`px-3 py-2 text-sm ${tab === "login" ? "bg-gray-900 text-white" : "hover:bg-gray-50"}`}
               onClick={() => { setTab("login"); setErr(""); setInfo(""); }}
             >
-              Iniciar sesión
+              Log in
             </button>
             <button
               type="button"
               className={`px-3 py-2 text-sm ${tab === "signup" ? "bg-gray-900 text-white" : "hover:bg-gray-50"}`}
               onClick={() => { setTab("signup"); setErr(""); setInfo(""); }}
             >
-              Crear cuenta
+              Create account
             </button>
           </div>
 
@@ -135,14 +162,14 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
             <>
               <input
                 className="w-full border rounded-lg px-3 py-2"
-                placeholder="Nombre completo"
+                placeholder="Full name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
               />
               <input
                 className="w-full border rounded-lg px-3 py-2"
-                placeholder="Teléfono (opcional)"
+                placeholder="Phone (optional)"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
               />
@@ -152,7 +179,7 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
           <input
             type="email"
             className="w-full border rounded-lg px-3 py-2"
-            placeholder="Correo"
+            placeholder="Email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
@@ -160,7 +187,7 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
           <input
             type="password"
             className="w-full border rounded-lg px-3 py-2"
-            placeholder="Contraseña"
+            placeholder="Password"
             value={pass}
             onChange={(e) => setPass(e.target.value)}
             required
@@ -168,21 +195,16 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
           />
 
           {err && <div className="p-2 bg-red-50 text-red-700 rounded text-sm">{err}</div>}
-          {info && (
-            <div className="p-2 bg-emerald-50 text-emerald-700 rounded text-sm">
-              {info}
-            </div>
-          )}
 
           <button
             disabled={loading}
             className="w-full rounded-lg bg-gray-900 text-white py-2 font-semibold hover:bg-black disabled:opacity-60"
           >
-            {loading ? "Procesando…" : tab === "signup" ? "Crear cuenta" : "Entrar"}
+            {loading ? "Processing…" : tab === "signup" ? "Create account" : "Log in"}
           </button>
 
           <p className="text-xs text-gray-500 text-center">
-            Al continuar aceptas nuestros términos y política de privacidad.
+            By continuing you agree to our terms and privacy policy.
           </p>
         </form>
       </div>

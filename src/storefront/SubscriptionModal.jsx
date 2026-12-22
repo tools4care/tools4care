@@ -458,20 +458,20 @@ export default function SubscriptionModal({ plan, user, onClose }) {
           },
           body: JSON.stringify({
             to: adminEmail,
-            subject: `Nueva suscripción online — ${plan.nombre}`,
+            subject: `New online subscription — ${plan.nombre}`,
             html: `
-              <h2 style="color:#4f46e5">Nueva suscripción recibida</h2>
+              <h2 style="color:#4f46e5">New subscription received</h2>
               <table style="border-collapse:collapse;width:100%;font-family:sans-serif;font-size:14px">
                 <tr><td style="padding:6px 12px;color:#6b7280;width:140px">Plan</td><td style="padding:6px 12px;font-weight:600">${plan.nombre}</td></tr>
-                <tr style="background:#f9fafb"><td style="padding:6px 12px;color:#6b7280">Precio</td><td style="padding:6px 12px;font-weight:600">${fmt$(plan.precio)} / ${plan.ciclo}</td></tr>
-                <tr><td style="padding:6px 12px;color:#6b7280">Cliente</td><td style="padding:6px 12px">${info.nombre}</td></tr>
+                <tr style="background:#f9fafb"><td style="padding:6px 12px;color:#6b7280">Price</td><td style="padding:6px 12px;font-weight:600">${fmt$(plan.precio)} / ${plan.ciclo}</td></tr>
+                <tr><td style="padding:6px 12px;color:#6b7280">Customer</td><td style="padding:6px 12px">${info.nombre}</td></tr>
                 <tr style="background:#f9fafb"><td style="padding:6px 12px;color:#6b7280">Email</td><td style="padding:6px 12px">${info.email}</td></tr>
-                <tr><td style="padding:6px 12px;color:#6b7280">Teléfono</td><td style="padding:6px 12px">${info.telefono || "—"}</td></tr>
-                <tr style="background:#f9fafb"><td style="padding:6px 12px;color:#6b7280">Dirección</td><td style="padding:6px 12px">${direccion}</td></tr>
+                <tr><td style="padding:6px 12px;color:#6b7280">Phone</td><td style="padding:6px 12px">${info.telefono || "—"}</td></tr>
+                <tr style="background:#f9fafb"><td style="padding:6px 12px;color:#6b7280">Address</td><td style="padding:6px 12px">${direccion}</td></tr>
                 <tr><td style="padding:6px 12px;color:#6b7280">Stripe PI</td><td style="padding:6px 12px;font-family:monospace;font-size:12px">${paymentIntent.id}</td></tr>
-                <tr style="background:#f9fafb"><td style="padding:6px 12px;color:#6b7280">Fecha</td><td style="padding:6px 12px">${today}</td></tr>
+                <tr style="background:#f9fafb"><td style="padding:6px 12px;color:#6b7280">Date</td><td style="padding:6px 12px">${today}</td></tr>
               </table>
-              <p style="margin-top:16px;font-size:13px;color:#6b7280">Revisa el panel de Suscripciones para asignar van y confirmar.</p>
+              <p style="margin-top:16px;font-size:13px;color:#6b7280">Check the Subscriptions panel to assign a van and confirm.</p>
             `,
           }),
         });
