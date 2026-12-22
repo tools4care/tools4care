@@ -51,7 +51,11 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
           email,
           password: pass,
           options: {
-            data: { name, role: "customer" },
+            // account_type: "portal_customer" tells the handle_new_user() DB
+            // trigger to skip staff provisioning — without it, every
+            // storefront signup was silently also created as an internal
+            // "vendedor" (staff) account in public.usuarios.
+            data: { name, role: "customer", account_type: "portal_customer" },
             emailRedirectTo: `${window.location.origin}/auth/callback?next=/store`,
           },
         });

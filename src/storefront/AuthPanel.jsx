@@ -22,7 +22,11 @@ export default function AuthPanel({ open, onClose }) {
         if (error) throw error;
         onClose?.();
       } else {
-        const { error } = await supabase.auth.signUp({ email, password: pass });
+        const { error } = await supabase.auth.signUp({
+          email,
+          password: pass,
+          options: { data: { account_type: "portal_customer" } },
+        });
         if (error) throw error;
         toast.success("Account created. Check your email if confirmation is required.");
         onClose?.();
