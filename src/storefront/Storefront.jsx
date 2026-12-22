@@ -94,12 +94,22 @@ function productLinkUrl(codigo) {
 }
 
 /* ─── Quick view — centered product detail, opened by clicking a photo or a shared /store?p=<codigo> link ─── */
-function ProductQuickView({ p, onAdd, onClose }) {
+function ProductQuickView({ p, onAdd, onClose, allRows = [], onSelect }) {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const [imgIdx, setImgIdx] = useState(0);
   const touchStartX = useRef(null);
+
+  // "You may also like" — same brand first (closest match), topped up with
+  // other in-stock products so the row isn't empty for a one-off brand.
+  const recommended = useMemo(() => {
+    const brand = (p.marca || "").toLowerCase();
+    const others = allRows.filter((row) => row.id !== p.id && Number(row.stock) > 0);
+    const sameBrand = brand ? others.filter((row) => (row.marca || "").toLowerCase() === brand) : [];
+    const rest = others.filter((row) => !sameBrand.includes(row));
+    return [...sameBrand, ...rest].slice(0, 8);
+  }, [allRows, p.id, p.marca]);
 
   const price = Number(p.price_online ?? p.price_base ?? p.price ?? 0);
   const hasOffer = p.price_online != null && p.price_base != null && Number(p.price_online) < Number(p.price_base);
@@ -208,6 +218,31 @@ function ProductQuickView({ p, onAdd, onClose }) {
             {outOfStock ? "Out of stock" : added ? "Added ✓" : adding ? "Adding…" : "Add to cart"}
           </button>
         </div>
+        {recommended.length > 0 && (
+          <div className="border-t px-5 py-4">
+            <div className="font-semibold text-sm text-gray-800 mb-3">You may also like</div>
+            <div className="flex gap-3 overflow-x-auto pb-1 -mx-1 px-1">
+              {recommended.map((rp) => (
+                <button
+                  key={rp.id}
+                  type="button"
+                  onClick={() => onSelect?.(rp)}
+                  className="w-32 shrink-0 text-left bg-gray-50 hover:bg-gray-100 rounded-xl border p-2 transition-colors"
+                >
+                  <div className="aspect-square bg-white rounded-lg border overflow-hidden flex items-center justify-center">
+                    {rp.main_image_url ? (
+                      <img src={rp.main_image_url} alt={rp.nombre} className="w-full h-full object-contain p-1.5" loading="lazy" />
+                    ) : (
+                      <ImageOff size={18} className="text-gray-300" />
+                    )}
+                  </div>
+                  <div className="mt-1.5 text-xs font-medium text-gray-800 line-clamp-2 leading-snug">{rp.nombre}</div>
+                  <div className="mt-1 text-xs font-bold text-gray-900">{fmtPrice(Number(rp.price_online ?? rp.price_base ?? 0))}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -1269,7 +1304,13 @@ export default function Storefront() {
     <div className="min-h-screen bg-gray-50 pb-[calc(4rem+env(safe-area-inset-bottom))] sm:pb-0">
       {/* Quick view — opened by clicking a product's photo, or by a shared product link */}
       {quickView && (
-        <ProductQuickView p={quickView} onAdd={handleAdd} onClose={closeQuickView} />
+        <ProductQuickView
+          p={quickView}
+          onAdd={handleAdd}
+          onClose={closeQuickView}
+          allRows={allRows}
+          onSelect={handleOpenQuickView}
+        />
       )}
 
       {/* Toast */}
