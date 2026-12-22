@@ -41,15 +41,24 @@ function buildCustomerEmailHtml(opts: {
   isPickup: boolean;
   storeName: string;
   storeAddress: string;
+  storeEmail: string;
+  storePhone: string;
 }) {
-  const { orderId, order, items, isPickup, storeName, storeAddress } = opts;
+  const { orderId, order, items, isPickup, storeName, storeAddress, storeEmail, storePhone } = opts;
   const fulfillmentHtml = isPickup
     ? `<h3 style="margin:16px 0 8px;font-size:16px;">Pickup</h3><p style="margin:0;color:#374151;font-size:14px;">${esc(storeName)}<br/>${esc(storeAddress)}</p>`
     : `<h3 style="margin:16px 0 8px;font-size:16px;">Shipping address</h3><p style="margin:0;color:#374151;font-size:14px;">${formatAddress(order.address_json)}</p>`;
+  const date = new Date().toLocaleString("en-US", {
+    timeZone: "America/New_York",
+    dateStyle: "long",
+    timeStyle: "short",
+  });
+  const contactParts = [storeEmail, storePhone].filter(Boolean).map(esc).join(" · ");
   return `
     <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;">
       <h2 style="margin:0 0 4px;color:#047857;">Order #${orderId} confirmed</h2>
-      <p style="margin:0 0 16px;color:#374151;font-size:14px;">Thanks, <b>${esc(order.name || "Customer")}</b>. We received your order.</p>
+      <p style="margin:0 0 4px;color:#374151;font-size:14px;">Thanks, <b>${esc(order.name || "Customer")}</b>. We received your order.</p>
+      <p style="margin:0 0 16px;color:#9ca3af;font-size:12px;">${esc(date)} ET</p>
       <table style="width:100%;border-collapse:collapse;font-size:14px;">
         ${buildItemsRows(items)}
         <tr><td style="padding-top:10px;border-top:1px solid #e5e7eb;">Subtotal</td><td align="right" style="padding-top:10px;border-top:1px solid #e5e7eb;">$${fmt(order.amount_subtotal)}</td></tr>
@@ -58,6 +67,7 @@ function buildCustomerEmailHtml(opts: {
         <tr><td style="font-weight:bold;padding-top:6px;">Total paid</td><td align="right" style="font-weight:bold;padding-top:6px;">$${fmt(order.amount_total)}</td></tr>
       </table>
       ${fulfillmentHtml}
+      ${contactParts ? `<p style="margin:20px 0 0;color:#9ca3af;font-size:12px;">Questions about your order? Contact us at ${contactParts}.</p>` : ""}
     </div>`;
 }
 
@@ -205,6 +215,7 @@ Deno.serve(async (req) => {
       const storeEmail = String(storeData.email || "").trim();
       const storeName = String(storeData.name || "Tools4Care");
       const storeAddress = String(storeData.address || "");
+      const storePhone = String(storeData.contacts?.[0]?.phone || "").trim();
       const siteUrl = (Deno.env.get("PUBLIC_APP_URL") || Deno.env.get("SITE_URL") || "https://tools4care.vercel.app").replace(/\/$/, "");
       const adminLink = `${siteUrl}/online/orders?order=${orderId}`;
       const sendEmail = (to: string, subject: string, html: string) =>
@@ -216,7 +227,7 @@ Deno.serve(async (req) => {
           sendEmail(
             order.email,
             `Order #${orderId} confirmed — Tools4Care`,
-            buildCustomerEmailHtml({ orderId, order, items, isPickup, storeName, storeAddress })
+            buildCustomerEmailHtml({ orderId, order, items, isPickup, storeName, storeAddress, storeEmail, storePhone })
           )
         );
       } else {
