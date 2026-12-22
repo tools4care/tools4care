@@ -6,11 +6,13 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
   const [tab, setTab] = useState(mode); // "login" | "signup"
   const [email, setEmail] = useState("");
   const [pass, setPass] = useState("");
+  const [confirmPass, setConfirmPass] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState("");
   const [info, setInfo] = useState(""); // confirmation-email-sent message
+  const [welcomeUser, setWelcomeUser] = useState(null); // just-created account, pending the welcome screen
 
   useEffect(() => setTab(mode), [mode]);
 
@@ -18,10 +20,12 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
     if (!open) {
       setEmail("");
       setPass("");
+      setConfirmPass("");
       setName("");
       setPhone("");
       setErr("");
       setInfo("");
+      setWelcomeUser(null);
     }
   }, [open]);
 
@@ -46,6 +50,12 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
 
     try {
       if (tab === "signup") {
+        if (pass !== confirmPass) {
+          setErr("Passwords don't match.");
+          setLoading(false);
+          return;
+        }
+
         // Send signup email with a redirect to /auth/callback?next=/store
         const { data, error } = await supabase.auth.signUp({
           email,
@@ -67,8 +77,7 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
 
         if (userId) {
           await ensureCustomerRow(userId, { name, phone });
-          onSignedIn?.(sessionUser);
-          onClose?.();
+          setWelcomeUser(sessionUser);
           return;
         }
 
@@ -107,6 +116,32 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
   }
 
   if (!open) return null;
+
+  if (welcomeUser) {
+    return (
+      <div className="fixed inset-0 z-[100]">
+        <div className="absolute inset-0 bg-black/40" />
+        <div className="absolute inset-0 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-6 text-center">
+            <div className="w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center text-2xl mx-auto mb-4">
+              ✓
+            </div>
+            <h2 className="text-lg font-bold mb-2">Welcome{name ? `, ${name}` : ""}!</h2>
+            <p className="text-sm text-gray-600">Your account is ready.</p>
+            <button
+              onClick={() => {
+                onSignedIn?.(welcomeUser);
+                onClose?.();
+              }}
+              className="mt-5 w-full rounded-lg bg-gray-900 text-white py-2 font-semibold hover:bg-black"
+            >
+              Continue to the store
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // After signup, if email confirmation is required there's no session yet
   // to sign the visitor into — show a dedicated confirmation screen instead
@@ -149,14 +184,14 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
             <button
               type="button"
               className={`px-3 py-2 text-sm ${tab === "login" ? "bg-gray-900 text-white" : "hover:bg-gray-50"}`}
-              onClick={() => { setTab("login"); setErr(""); setInfo(""); }}
+              onClick={() => { setTab("login"); setErr(""); setInfo(""); setConfirmPass(""); }}
             >
               Log in
             </button>
             <button
               type="button"
               className={`px-3 py-2 text-sm ${tab === "signup" ? "bg-gray-900 text-white" : "hover:bg-gray-50"}`}
-              onClick={() => { setTab("signup"); setErr(""); setInfo(""); }}
+              onClick={() => { setTab("signup"); setErr(""); setInfo(""); setConfirmPass(""); }}
             >
               Create account
             </button>
@@ -197,6 +232,17 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
             required
             minLength={6}
           />
+          {tab === "signup" && (
+            <input
+              type="password"
+              className="w-full border rounded-lg px-3 py-2"
+              placeholder="Confirm password"
+              value={confirmPass}
+              onChange={(e) => setConfirmPass(e.target.value)}
+              required
+              minLength={6}
+            />
+          )}
 
           {err && <div className="p-2 bg-red-50 text-red-700 rounded text-sm">{err}</div>}
 
