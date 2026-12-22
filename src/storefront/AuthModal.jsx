@@ -13,6 +13,8 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
   const [err, setErr] = useState("");
   const [info, setInfo] = useState(""); // confirmation-email-sent message
   const [welcomeUser, setWelcomeUser] = useState(null); // just-created account, pending the welcome screen
+  const [forgotMode, setForgotMode] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
 
   useEffect(() => setTab(mode), [mode]);
 
@@ -26,6 +28,8 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
       setErr("");
       setInfo("");
       setWelcomeUser(null);
+      setForgotMode(false);
+      setForgotEmail("");
     }
   }, [open]);
 
@@ -116,14 +120,15 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
     }
   }
 
-  async function handleForgotPassword() {
-    if (!email.trim()) {
-      setErr("Enter your email above first, then tap \"Forgot password?\".");
+  async function handleForgotPassword(e) {
+    e.preventDefault();
+    if (!forgotEmail.trim()) {
+      setErr("Enter your email.");
       return;
     }
     setErr("");
     setLoading(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+    const { error } = await supabase.auth.resetPasswordForEmail(forgotEmail.trim(), {
       redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
     });
     setLoading(false);
@@ -131,10 +136,51 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
       setErr(error.message || "Could not send the reset link.");
       return;
     }
+    setForgotMode(false);
     setInfo("We sent a password reset link to your email. Open it to choose a new password.");
   }
 
   if (!open) return null;
+
+  if (forgotMode) {
+    return (
+      <div className="fixed inset-0 z-[100]">
+        <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+        <div className="absolute inset-0 flex items-center justify-center p-4">
+          <form onSubmit={handleForgotPassword} className="w-full max-w-md bg-white rounded-2xl shadow-xl p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold">Reset your password</h2>
+              <button type="button" onClick={onClose} className="text-gray-500 hover:text-black">✕</button>
+            </div>
+            <p className="text-sm text-gray-600">Enter your email and we'll send you a link to set a new password.</p>
+            <input
+              type="email"
+              className="w-full border rounded-lg px-3 py-2"
+              placeholder="Email"
+              value={forgotEmail}
+              onChange={(e) => setForgotEmail(e.target.value)}
+              required
+              autoFocus
+            />
+            {err && <div className="p-2 bg-red-50 text-red-700 rounded text-sm">{err}</div>}
+            <button
+              disabled={loading}
+              className="w-full rounded-lg bg-gray-900 text-white py-2 font-semibold hover:bg-black disabled:opacity-60"
+            >
+              {loading ? "Sending…" : "Send reset link"}
+            </button>
+            <button
+              type="button"
+              onClick={() => { setForgotMode(false); setErr(""); }}
+              className="w-full text-sm text-gray-500 hover:underline"
+            >
+              Back to log in
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   if (welcomeUser) {
     return (
@@ -265,7 +311,7 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
           {tab === "login" && (
             <button
               type="button"
-              onClick={handleForgotPassword}
+              onClick={() => { setForgotMode(true); setForgotEmail(email); setErr(""); }}
               className="text-sm text-blue-600 hover:underline -mt-1"
             >
               Forgot password?
