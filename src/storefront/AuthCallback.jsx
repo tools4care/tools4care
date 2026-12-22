@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../supabaseClient";
 
-
 export default function AuthCallback() {
   const navigate = useNavigate();
   const [msg, setMsg] = useState("Processing authentication…");
@@ -12,44 +11,49 @@ export default function AuthCallback() {
   useEffect(() => {
     let cancelled = false;
 
-    async function run() {
-      try {
-        // The "code" can come in the query (?code=) or, in some flows, in the hash (#...).
-        const url = new URL(window.location.href);
-        const codeFromQuery = url.searchParams.get("code");
-        const codeFromHash = new URLSearchParams(url.hash.replace(/^#/, "?")).get("code");
-        const code = codeFromQuery || codeFromHash;
+    const url = new URL(window.location.href);
+    const next =
+      url.searchParams.get("next") ||
+      url.searchParams.get("redirect") ||
+      "/store";
 
-        // Support an optional redirect: /auth/callback?next=/checkout
-        const next =
-          url.searchParams.get("next") ||
-          url.searchParams.get("redirect") ||
-          "/store";
-
-        if (!code) {
-          setErr("The verification code is missing from the URL.");
-          setMsg("");
-          return;
-        }
-
-        setMsg("Exchanging the code for a session…");
-        const { error } = await supabase.auth.exchangeCodeForSession({ code });
-        if (error) throw error;
-
-        if (cancelled) return;
-        setMsg("All set! Redirecting…");
-        // Small delay so Supabase has time to update its auth state
-        setTimeout(() => navigate(next, { replace: true }), 400);
-      } catch (e) {
-        if (cancelled) return;
-        setErr(e?.message || "Could not complete authentication.");
-        setMsg("");
-      }
+    function goNext() {
+      if (cancelled) return;
+      cancelled = true;
+      setMsg("All set! Redirecting…");
+      setTimeout(() => navigate(next, { replace: true }), 300);
     }
 
-    run();
+    // The Supabase client is configured with detectSessionInUrl: true, so it
+    // already parses this page's own URL (the ?code= from the email link)
+    // and exchanges it for a session automatically, on its own, before this
+    // effect even runs — re-parsing the URL ourselves here was racing
+    // against that and usually losing, since by then the SDK had already
+    // consumed and stripped the code. We just wait for the session it
+    // produces instead of extracting the code ourselves.
+    supabase.auth.getSession().then(({ data }) => {
+      if (data?.session) goNext();
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session && (event === "SIGNED_IN" || event === "PASSWORD_RECOVERY" || event === "TOKEN_REFRESHED")) {
+        goNext();
+      }
+    });
+
+    // If no session shows up in a few seconds, the link was likely already
+    // used (e.g. an email client that pre-fetches links) or has expired.
+    const timeout = setTimeout(() => {
+      if (cancelled) return;
+      cancelled = true;
+      setErr("This link is invalid or has already been used. Please request a new one.");
+      setMsg("");
+    }, 6000);
+
     return () => {
       cancelled = true;
+      sub?.subscription?.unsubscribe();
+      clearTimeout(timeout);
     };
   }, [navigate]);
 
