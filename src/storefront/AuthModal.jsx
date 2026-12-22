@@ -5,7 +5,6 @@ import { supabase } from "../supabaseClient";
 export default function AuthModal({ open, mode = "login", onClose, onSignedIn }) {
   const [tab, setTab] = useState(mode); // "login" | "signup"
   const [email, setEmail] = useState("");
-  const [confirmEmail, setConfirmEmail] = useState("");
   const [pass, setPass] = useState("");
   const [confirmPass, setConfirmPass] = useState("");
   const [name, setName] = useState("");
@@ -20,7 +19,6 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
   useEffect(() => {
     if (!open) {
       setEmail("");
-      setConfirmEmail("");
       setPass("");
       setConfirmPass("");
       setName("");
@@ -53,11 +51,6 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
     try {
       if (tab === "signup") {
         const normalizedEmail = email.trim().toLowerCase();
-        if (normalizedEmail !== confirmEmail.trim().toLowerCase()) {
-          setErr("Emails don't match.");
-          setLoading(false);
-          return;
-        }
         if (pass !== confirmPass) {
           setErr("Passwords don't match.");
           setLoading(false);
@@ -192,14 +185,14 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
             <button
               type="button"
               className={`px-3 py-2 text-sm ${tab === "login" ? "bg-gray-900 text-white" : "hover:bg-gray-50"}`}
-              onClick={() => { setTab("login"); setErr(""); setInfo(""); setConfirmPass(""); setConfirmEmail(""); }}
+              onClick={() => { setTab("login"); setErr(""); setInfo(""); setConfirmPass(""); }}
             >
               Log in
             </button>
             <button
               type="button"
               className={`px-3 py-2 text-sm ${tab === "signup" ? "bg-gray-900 text-white" : "hover:bg-gray-50"}`}
-              onClick={() => { setTab("signup"); setErr(""); setInfo(""); setConfirmPass(""); setConfirmEmail(""); }}
+              onClick={() => { setTab("signup"); setErr(""); setInfo(""); setConfirmPass(""); }}
             >
               Create account
             </button>
@@ -231,17 +224,6 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
             onChange={(e) => setEmail(e.target.value)}
             required
           />
-          {tab === "signup" && (
-            <input
-              type="email"
-              className="w-full border rounded-lg px-3 py-2"
-              placeholder="Confirm email"
-              value={confirmEmail}
-              onChange={(e) => setConfirmEmail(e.target.value)}
-              onPaste={(e) => e.preventDefault()}
-              required
-            />
-          )}
           <input
             type="password"
             className="w-full border rounded-lg px-3 py-2"
