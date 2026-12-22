@@ -92,7 +92,17 @@ function Initials({ name, email }) {
   );
 }
 
-function AddressBlock({ address }) {
+const PICKUP_STORE_ADDRESS = "108 Lafayette St, Salem, MA 01970";
+
+function AddressBlock({ address, pickup }) {
+  if (pickup) {
+    return (
+      <div className="text-sm text-slate-600 space-y-0.5">
+        <div className="font-medium text-slate-700">Pickup in store</div>
+        <div>{PICKUP_STORE_ADDRESS}</div>
+      </div>
+    );
+  }
   if (!address) return <span className="text-slate-400">No address</span>;
   const a = address;
   return (
@@ -278,10 +288,10 @@ function OrderDetailDrawer({ open, onClose, orderId, onStatusChange }) {
                     {/* Shipping */}
                     <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4">
                       <div className="flex items-center gap-2 text-xs font-semibold text-slate-400 uppercase tracking-wide mb-3">
-                        <MapPin size={12} /> Shipping address
+                        <MapPin size={12} /> {order.shipping_method === "pickup" ? "Fulfillment" : "Shipping address"}
                       </div>
-                      <AddressBlock address={order.address_json} />
-                      {order.shipping_method && (
+                      <AddressBlock address={order.address_json} pickup={order.shipping_method === "pickup"} />
+                      {order.shipping_method && order.shipping_method !== "pickup" && (
                         <div className="mt-2 text-xs text-blue-600 font-medium flex items-center gap-1">
                           <Truck size={10} /> {order.shipping_method}
                         </div>

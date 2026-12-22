@@ -15,177 +15,11 @@ const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY);
 const FN_URL = `${supabaseUrl}/functions/v1/create_payment_intent`;
 const MIN_PAYMENT_CENTS = 50;
 
-async function sendOrderEmail({ to, subject, html }) {
-  const url = `${supabaseUrl}/functions/v1/send-order-email`;
-  const payload = { to, subject, html };
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${supabaseAnonKey}`,
-      },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) return { ok: true, data: await res.json() };
-  } catch {}
-  try {
-    const { data, error } = await supabase.functions.invoke("send-order-email", {
-      body: payload,
-    });
-    if (error) return { ok: false, error };
-    return { ok: true, data };
-  } catch (e) {
-    return { ok: false, error: e };
-  }
-}
-
-const escapeHtml = (s) =>
-  String(s ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-
 const fmt = (n) =>
   (Number(n) || 0).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
-
-function buildOrderEmail({ orderId, amounts, items, shipping, paymentIntent }) {
-  const name = escapeHtml(shipping?.name || "Customer");
-  const when = new Date().toLocaleString("en-US", { hour12: true });
-  const addr = [
-    shipping?.address1,
-    shipping?.address2,
-    [shipping?.city, shipping?.state, shipping?.zip].filter(Boolean).join(", "),
-    shipping?.country || "US",
-  ]
-    .filter(Boolean)
-    .map(escapeHtml)
-    .join("<br>");
-  const itemRows = (items || [])
-    .map((it, idx) => {
-      const title = escapeHtml(it.producto?.nombre || it.nombre || `#${it.producto_id}`);
-      const brand = escapeHtml(it.producto?.marca || it.marca || "");
-      const code = escapeHtml(it.producto?.codigo || it.codigo || "");
-      const meta = [brand, code].filter(Boolean).join(" • ");
-      const qty = Number(it.qty || 0);
-      const unit = Number(it.producto?.precio ?? it.precio_unit ?? 0);
-      const line = qty * unit;
-      const zebra = idx % 2 === 1 ? "background:#fafafa;" : "";
-      return `
-        <tr style="${zebra}">
-          <td style="padding:10px 8px;vertical-align:top">
-            <div style="font-weight:600">${title}</div>
-            ${meta ? `<div style="color:#6b7280;font-size:12px;margin-top:2px">${meta}</div>` : ""}
-          </td>
-          <td align="right" style="padding:10px 8px;white-space:nowrap;vertical-align:top">${qty}</td>
-          <td align="right" style="padding:10px 8px;white-space:nowrap;vertical-align:top">$${fmt(unit)}</td>
-          <td align="right" style="padding:10px 8px;white-space:nowrap;vertical-align:top"><b>$${fmt(line)}</b></td>
-        </tr>`;
-    })
-    .join("");
-  const html = `<!doctype html>
-<html>
-<head><meta charset="UTF-8" /></head>
-<body style="margin:0;background:#f6f7f9;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7f9;padding:24px 12px;">
-    <tr><td align="center">
-      <table width="600" style="max-width:600px;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb;">
-        <tr><td style="padding:20px 24px;background:#111827;color:#fff;font-family:sans-serif;font-size:18px;font-weight:700;">Tools4care</td></tr>
-        <tr><td style="padding:24px;font-family:sans-serif;color:#111827;">
-          <h1 style="margin:0 0 8px;font-size:22px;">Order #${orderId} confirmed 🎉</h1>
-          <p style="margin:0 0 16px;color:#374151;font-size:14px;">Thanks, <b>${name}</b>. We received your order.</p>
-          <table width="100%" style="font-size:14px;color:#111827;">
-            <tr><td style="padding:8px 0;color:#6b7280;">Date</td><td align="right">${escapeHtml(when)}</td></tr>
-            <tr><td style="padding:8px 0;color:#6b7280;">Payment ID</td><td align="right">${escapeHtml(paymentIntent?.id || "-")}</td></tr>
-          </table>
-          <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;" />
-          <h3 style="margin:0 0 8px;font-size:16px;">Items</h3>
-          <table width="100%" style="border-collapse:collapse;font-size:14px;border:1px solid #e5e7eb;border-radius:8px;">
-            <thead><tr style="background:#f3f4f6"><th align="left" style="padding:10px 8px;color:#6b7280;">Item</th><th align="right" style="padding:10px 8px;color:#6b7280;">Qty</th><th align="right" style="padding:10px 8px;color:#6b7280;">Unit</th><th align="right" style="padding:10px 8px;color:#6b7280;">Total</th></tr></thead>
-            <tbody>${itemRows}</tbody>
-          </table>
-          <table width="100%" style="font-size:14px;margin-top:12px;">
-            <tr><td>Subtotal</td><td align="right">$${fmt(amounts.subtotal)}</td></tr>
-            ${amounts.discount ? `<tr><td style="color:#b91c1c;">Discount</td><td align="right" style="color:#b91c1c;">- $${fmt(amounts.discount)}</td></tr>` : ""}
-            <tr><td>Shipping</td><td align="right">$${fmt(amounts.shipping)}</td></tr>
-            <tr><td>Taxes</td><td align="right">$${fmt(amounts.taxes)}</td></tr>
-            <tr><td style="border-top:1px solid #e5e7eb;"><b>Total</b></td><td align="right" style="border-top:1px solid #e5e7eb;"><b>$${fmt(amounts.total)}</b></td></tr>
-          </table>
-          <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0;" />
-          <h3 style="margin:0 0 8px;font-size:16px;">Shipping address</h3>
-          <div style="color:#374151;font-size:14px;line-height:1.5;">${addr || "—"}</div>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
-  return { html };
-}
-function buildAdminNotificationEmail({ orderId, amounts, items, shipping, paymentIntent }) {
-  const when = new Date().toLocaleString("en-US", { hour12: true });
-  const name = escapeHtml(shipping?.name || "Customer");
-  const email = escapeHtml(shipping?.email || "—");
-  const phone = escapeHtml(shipping?.phone || "—");
-  const addr = [
-    shipping?.address1,
-    shipping?.address2,
-    [shipping?.city, shipping?.state, shipping?.zip].filter(Boolean).join(", "),
-    shipping?.country || "US",
-  ]
-    .filter(Boolean)
-    .map(escapeHtml)
-    .join("<br>");
-  const itemsList = (items || [])
-    .map((it) => {
-      const title = escapeHtml(it.producto?.nombre || it.nombre || `#${it.producto_id}`);
-      const qty = Number(it.qty || 0);
-      const unit = Number(it.producto?.precio ?? it.precio_unit ?? 0);
-      const line = qty * unit;
-      return `<li><b>${qty}x</b> ${title} — $${fmt(unit)} = <b>$${fmt(line)}</b></li>`;
-    })
-    .join("");
-  const html = `<!doctype html>
-<html>
-<head><meta charset="UTF-8" /></head>
-<body style="margin:0;background:#f6f7f9;font-family:sans-serif;">
-  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7f9;padding:24px 12px;">
-    <tr><td align="center">
-      <table width="600" style="max-width:600px;background:#ffffff;border-radius:12px;border:1px solid #e5e7eb;">
-        <tr><td style="padding:20px 24px;background:#059669;color:#fff;font-size:20px;font-weight:700;">New Order</td></tr>
-        <tr><td style="padding:24px;color:#111827;">
-          <h1 style="margin:0 0 8px;font-size:22px;color:#059669;">Order #${orderId}</h1>
-          <p style="margin:0 0 16px;color:#6b7280;font-size:14px;">${escapeHtml(when)}</p>
-          <table width="100%" style="font-size:14px;margin-bottom:20px;">
-            <tr><td style="padding:8px 0;color:#6b7280;width:140px;">Payment ID</td><td style="padding:8px 0;"><code style="background:#f3f4f6;padding:2px 6px;border-radius:4px;font-size:12px;">${escapeHtml(paymentIntent?.id || "-")}</code></td></tr>
-            <tr><td style="padding:8px 0;color:#6b7280;">Customer</td><td style="padding:8px 0;"><b>${name}</b></td></tr>
-            <tr><td style="padding:8px 0;color:#6b7280;">Email</td><td style="padding:8px 0;">${email}</td></tr>
-            <tr><td style="padding:8px 0;color:#6b7280;">Phone</td><td style="padding:8px 0;">${phone}</td></tr>
-            <tr><td style="padding:8px 0;color:#6b7280;vertical-align:top;">Address</td><td style="padding:8px 0;line-height:1.5;">${addr || "—"}</td></tr>
-          </table>
-          <h3 style="margin:0 0 12px;font-size:16px;">Items</h3>
-          <ul style="list-style:none;padding:0;margin:0 0 20px;font-size:14px;">${itemsList || "<li>No items</li>"}</ul>
-          <table width="100%" style="font-size:14px;background:#f9fafb;padding:12px;border-radius:8px;">
-            <tr><td style="padding:6px 0;">Subtotal</td><td align="right" style="padding:6px 0;">$${fmt(amounts.subtotal)}</td></tr>
-            ${amounts.discount ? `<tr><td style="padding:6px 0;color:#b91c1c;">Discount</td><td align="right" style="padding:6px 0;color:#b91c1c;">- $${fmt(amounts.discount)}</td></tr>` : ""}
-            <tr><td style="padding:6px 0;">Shipping</td><td align="right" style="padding:6px 0;">$${fmt(amounts.shipping)}</td></tr>
-            <tr><td style="padding:6px 0;">Taxes</td><td align="right" style="padding:6px 0;">$${fmt(amounts.taxes)}</td></tr>
-            <tr><td style="padding:8px 0;border-top:2px solid #059669;font-weight:700;">TOTAL</td><td align="right" style="padding:8px 0;border-top:2px solid #059669;font-weight:700;color:#059669;">$${fmt(amounts.total)}</td></tr>
-          </table>
-        </td></tr>
-      </table>
-    </td></tr>
-  </table>
-</body>
-</html>`;
-  return { html };
-}
 
 const isValidEmail = (s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || "").trim());
 const isValidPhone = (s) => String(s || "").replace(/[^\d]/g, "").length >= 7;
@@ -408,6 +242,20 @@ export default function Checkout() {
     return String(shipping.name || "").trim().length > 1 && isValidEmail(shipping.email) && isValidPhone(shipping.phone);
   }, [shipping.name, shipping.email, shipping.phone]);
 
+  const addressOk = useMemo(() => {
+    if (shipping.method === "pickup") return true;
+    return (
+      String(shipping.address1 || "").trim().length > 2 &&
+      String(shipping.city || "").trim().length > 0 &&
+      String(shipping.zip || "").trim().length >= 5
+    );
+  }, [shipping.method, shipping.address1, shipping.city, shipping.zip]);
+
+  // Gates the whole payment block (card + wallets like Apple Pay). Wallets
+  // have their own native sheet and would otherwise let a buyer pay without
+  // ever touching this form, leaving the order with no name/email/phone.
+  const checkoutReady = requiredOk && addressOk;
+
   useEffect(() => {
     let cancel = false;
     (async () => {
@@ -572,11 +420,16 @@ export default function Checkout() {
     try { await supabase.from("cart_items").delete().eq("cart_id", cartId).eq("producto_id", productoId); } catch {}
   }
 
-  async function handlePaid(paymentIntent) {
+  async function handlePaid(paymentIntent, walletContact) {
     try {
       const cid = cartId || (await ensureCart());
-      const list = await fetchCartItems(cid);
       const meta = paymentIntent?.metadata || {};
+      // Apple Pay / Google Pay never touch our shipping form — use whatever
+      // the wallet's own sheet collected (name/email/phone) to fill any
+      // field the form itself left empty.
+      const buyerName = shipping.name || walletContact?.name || "";
+      const buyerEmail = shipping.email || walletContact?.email || "";
+      const buyerPhone = shipping.phone || walletContact?.phone || "";
       const amounts = {
         subtotal: Number(meta.subtotal_cents ?? 0) / 100 || subtotal,
         discount: Number(meta.discount_cents ?? 0) / 100 || discount,
@@ -593,44 +446,30 @@ export default function Checkout() {
         postal_code: shipping.zip || null,
         country: shipping.country || "US",
       };
-      const finalizeAndEmail = async (oid) => {
-        try {
-          await supabase.from("cart_items").delete().eq("cart_id", cid);
-        } catch {}
-        if (shipping.email) {
-          const subject = `Order #${oid} confirmed`;
-          const { html } = buildOrderEmail({ orderId: oid, amounts, items: list, shipping, paymentIntent });
-          try {
-            await sendOrderEmail({ to: String(shipping.email).trim(), subject, html });
-          } catch {}
-        }
-        const adminEmail = import.meta.env.VITE_ADMIN_EMAIL;
-        if (adminEmail) {
-          const adminSubject = `New Order #${oid} - $${fmt(amounts.total)}`;
-          const { html: adminHtml } = buildAdminNotificationEmail({ orderId: oid, amounts, items: list, shipping, paymentIntent });
-          try {
-            await sendOrderEmail({ to: String(adminEmail).trim(), subject: adminSubject, html: adminHtml });
-          } catch {}
-        }
-        setSuccess({ paymentIntent, orderId: oid, amounts });
-        setPhase("success");
-      };
+      // Finalization (including the order_status_history row) and both
+      // confirmation emails happen server-side in finalize-storefront-order,
+      // so they fire even if this tab closes right after payment.
       const { data: finalized, error: finalizeError } = await supabase.functions.invoke("finalize-storefront-order", {
         body: {
           payment_intent_id: paymentIntent.id,
           cart_id: cid,
           shipping: {
-            name: shipping.name || null,
-            email: shipping.email || null,
-            phone: phoneDigits(shipping.phone) || null,
+            name: buyerName || null,
+            email: buyerEmail || null,
+            phone: phoneDigits(buyerPhone) || null,
             address_json: addressJson,
+            method: shipping.method || null,
           },
         },
       });
       if (finalizeError) throw finalizeError;
       if (!finalized?.order_id) throw new Error(finalized?.error || "Could not finalize the approved order.");
       const orderId = finalized.order_id;
-      await finalizeAndEmail(orderId);
+      try {
+        await supabase.from("cart_items").delete().eq("cart_id", cid);
+      } catch {}
+      setSuccess({ paymentIntent, orderId, amounts });
+      setPhase("success");
     } catch (e) {
       setError(e.message || "Payment was approved, but we couldn't finalize the order.");
     }
@@ -724,14 +563,14 @@ export default function Checkout() {
               <input className="border rounded-lg px-3 py-3 text-base sm:col-span-2" placeholder="Email (required)" value={shipping.email} onChange={(e) => setShipping({ ...shipping, email: e.target.value })} required type="email" />
               <input className="border rounded-lg px-3 py-3 text-base" placeholder="Phone (required)" value={shipping.phone} onChange={(e) => setShipping({ ...shipping, phone: formatPhoneUS(e.target.value) })} required type="tel" inputMode="numeric" pattern="\d*" />
             </div>
-            <input className="border rounded-lg px-3 py-3 text-base" placeholder="Address line 1" value={shipping.address1} onChange={(e) => setShipping({ ...shipping, address1: e.target.value })} />
+            <input className="border rounded-lg px-3 py-3 text-base" placeholder={shipping.method === "pickup" ? "Address line 1 (optional for pickup)" : "Address line 1"} value={shipping.address1} onChange={(e) => setShipping({ ...shipping, address1: e.target.value })} required={shipping.method !== "pickup"} />
             <input className="border rounded-lg px-3 py-3 text-base" placeholder="Address line 2 (optional)" value={shipping.address2} onChange={(e) => setShipping({ ...shipping, address2: e.target.value })} />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <input className="border rounded-lg px-3 py-3 text-base col-span-2" placeholder="City" value={shipping.city} onChange={(e) => setShipping({ ...shipping, city: e.target.value })} />
+              <input className="border rounded-lg px-3 py-3 text-base col-span-2" placeholder="City" value={shipping.city} onChange={(e) => setShipping({ ...shipping, city: e.target.value })} required={shipping.method !== "pickup"} />
               <select className="border rounded-lg px-3 py-3 text-base" value="MA" disabled>
                 <option value="MA">MA</option>
               </select>
-              <input className="border rounded-lg px-3 py-3 text-base" placeholder="ZIP" value={shipping.zip} onChange={(e) => setShipping({ ...shipping, zip: e.target.value })} />
+              <input className="border rounded-lg px-3 py-3 text-base" placeholder="ZIP" value={shipping.zip} onChange={(e) => setShipping({ ...shipping, zip: e.target.value })} required={shipping.method !== "pickup"} />
             </div>
             <p className="text-xs text-slate-500">We currently ship within Massachusetts only.</p>
             <div className="space-y-2">
@@ -782,7 +621,13 @@ export default function Checkout() {
                   {promo.type === "free_shipping" && ` (Free shipping)`}
                 </div>
               )}
-              {!requiredOk && <div className="mt-2 text-[13px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">Please complete <b>name</b>, a valid <b>email</b> and <b>phone</b>.</div>}
+              {!checkoutReady && (
+                <div className="mt-2 text-[13px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                  {!requiredOk
+                    ? <>Please complete <b>name</b>, a valid <b>email</b> and <b>phone</b>.</>
+                    : <>Please complete your <b>shipping address</b>, or choose <b>Pickup in store</b>.</>}
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -920,7 +765,7 @@ export default function Checkout() {
       </ul>
     </div>
   </div>
-) : clientSecret ? (
+) : clientSecret && checkoutReady ? (
   <Elements
     key={clientSecret}
     options={{ clientSecret, locale: "en" }}
@@ -941,7 +786,7 @@ export default function Checkout() {
     ) : items.length === 0 ? (
       <p className="text-gray-500 text-sm">Add items to cart to pay.</p>
     ) : (
-      <p className="text-gray-500 text-sm">Complete shipping details above to enable payment.</p>
+      <p className="text-gray-500 text-sm">Complete your name, email, phone{shipping.method !== "pickup" ? " and shipping address" : ""} above to enable payment.</p>
     )}
   </div>
 )}
@@ -1014,9 +859,20 @@ function ExpressCheckout({ onPaid, onAvailabilityChange }) {
   const elements = useElements();
   const [error, setError] = useState("");
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (event) => {
     if (!stripe || !elements) return;
     setError("");
+    // Apple Pay / Google Pay don't go through our name/email/phone form at
+    // all — they have their own native sheet. `emailRequired`/
+    // `phoneNumberRequired` below make that sheet ask for them directly, and
+    // this is where we read what it collected so the order isn't left with
+    // no buyer contact info the way order #93 was.
+    const billing = event?.billingDetails || {};
+    const walletContact = {
+      name: billing.name || event?.shippingAddress?.name || "",
+      email: billing.email || "",
+      phone: billing.phone || "",
+    };
     const { error: err, paymentIntent } = await stripe.confirmPayment({
       elements,
       confirmParams: { return_url: `${window.location.origin}/checkout` },
@@ -1028,7 +884,7 @@ function ExpressCheckout({ onPaid, onAvailabilityChange }) {
       return;
     }
     if (paymentIntent?.status === "succeeded" || paymentIntent?.status === "processing") {
-      await onPaid(paymentIntent);
+      await onPaid(paymentIntent, walletContact);
     } else {
       setError("The payment did not complete. Please try again.");
     }
@@ -1041,7 +897,11 @@ function ExpressCheckout({ onPaid, onAvailabilityChange }) {
 
   return (
     <div className="w-full min-w-0 overflow-hidden">
-      <ExpressCheckoutElement onConfirm={handleConfirm} onReady={handleReady} />
+      <ExpressCheckoutElement
+        onConfirm={handleConfirm}
+        onReady={handleReady}
+        options={{ emailRequired: true, phoneNumberRequired: true, billingAddressRequired: true }}
+      />
       {error && <div className="mt-2 p-2 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
     </div>
   );
