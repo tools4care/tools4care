@@ -104,6 +104,33 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
 
   if (!open) return null;
 
+  // After signup, if email confirmation is required there's no session yet
+  // to sign the visitor into — show a dedicated confirmation screen instead
+  // of leaving the same form (still with its submit button) sitting there
+  // looking like nothing happened.
+  if (info) {
+    return (
+      <div className="fixed inset-0 z-[100]">
+        <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+        <div className="absolute inset-0 flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white rounded-2xl shadow-xl p-6 text-center">
+            <div className="w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center text-2xl mx-auto mb-4">
+              ✉️
+            </div>
+            <h2 className="text-lg font-bold mb-2">Check your email</h2>
+            <p className="text-sm text-gray-600">{info}</p>
+            <button
+              onClick={onClose}
+              className="mt-5 w-full rounded-lg bg-gray-900 text-white py-2 font-semibold hover:bg-black"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 z-[100]">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} />
@@ -168,11 +195,6 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
           />
 
           {err && <div className="p-2 bg-red-50 text-red-700 rounded text-sm">{err}</div>}
-          {info && (
-            <div className="p-2 bg-emerald-50 text-emerald-700 rounded text-sm">
-              {info}
-            </div>
-          )}
 
           <button
             disabled={loading}
