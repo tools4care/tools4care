@@ -420,10 +420,16 @@ export default function Checkout() {
     try { await supabase.from("cart_items").delete().eq("cart_id", cartId).eq("producto_id", productoId); } catch {}
   }
 
-  async function handlePaid(paymentIntent) {
+  async function handlePaid(paymentIntent, walletContact) {
     try {
       const cid = cartId || (await ensureCart());
       const meta = paymentIntent?.metadata || {};
+      // Apple Pay / Google Pay never touch our shipping form — use whatever
+      // the wallet's own sheet collected (name/email/phone) to fill any
+      // field the form itself left empty.
+      const buyerName = shipping.name || walletContact?.name || "";
+      const buyerEmail = shipping.email || walletContact?.email || "";
+      const buyerPhone = shipping.phone || walletContact?.phone || "";
       const amounts = {
         subtotal: Number(meta.subtotal_cents ?? 0) / 100 || subtotal,
         discount: Number(meta.discount_cents ?? 0) / 100 || discount,
@@ -448,9 +454,9 @@ export default function Checkout() {
           payment_intent_id: paymentIntent.id,
           cart_id: cid,
           shipping: {
-            name: shipping.name || null,
-            email: shipping.email || null,
-            phone: phoneDigits(shipping.phone) || null,
+            name: buyerName || null,
+            email: buyerEmail || null,
+            phone: phoneDigits(buyerPhone) || null,
             address_json: addressJson,
             method: shipping.method || null,
           },
@@ -853,9 +859,20 @@ function ExpressCheckout({ onPaid, onAvailabilityChange }) {
   const elements = useElements();
   const [error, setError] = useState("");
 
-  const handleConfirm = async () => {
+  const handleConfirm = async (event) => {
     if (!stripe || !elements) return;
     setError("");
+    // Apple Pay / Google Pay don't go through our name/email/phone form at
+    // all — they have their own native sheet. `emailRequired`/
+    // `phoneNumberRequired` below make that sheet ask for them directly, and
+    // this is where we read what it collected so the order isn't left with
+    // no buyer contact info the way order #93 was.
+    const billing = event?.billingDetails || {};
+    const walletContact = {
+      name: billing.name || event?.shippingAddress?.name || "",
+      email: billing.email || "",
+      phone: billing.phone || "",
+    };
     const { error: err, paymentIntent } = await stripe.confirmPayment({
       elements,
       confirmParams: { return_url: `${window.location.origin}/checkout` },
@@ -867,7 +884,7 @@ function ExpressCheckout({ onPaid, onAvailabilityChange }) {
       return;
     }
     if (paymentIntent?.status === "succeeded" || paymentIntent?.status === "processing") {
-      await onPaid(paymentIntent);
+      await onPaid(paymentIntent, walletContact);
     } else {
       setError("The payment did not complete. Please try again.");
     }
@@ -880,7 +897,11 @@ function ExpressCheckout({ onPaid, onAvailabilityChange }) {
 
   return (
     <div className="w-full min-w-0 overflow-hidden">
-      <ExpressCheckoutElement onConfirm={handleConfirm} onReady={handleReady} />
+      <ExpressCheckoutElement
+        onConfirm={handleConfirm}
+        onReady={handleReady}
+        options={{ emailRequired: true, phoneNumberRequired: true, billingAddressRequired: true }}
+      />
       {error && <div className="mt-2 p-2 bg-red-50 text-red-700 rounded text-sm">{error}</div>}
     </div>
   );
