@@ -116,6 +116,24 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
     }
   }
 
+  async function handleForgotPassword() {
+    if (!email.trim()) {
+      setErr("Enter your email above first, then tap \"Forgot password?\".");
+      return;
+    }
+    setErr("");
+    setLoading(true);
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+    });
+    setLoading(false);
+    if (error) {
+      setErr(error.message || "Could not send the reset link.");
+      return;
+    }
+    setInfo("We sent a password reset link to your email. Open it to choose a new password.");
+  }
+
   if (!open) return null;
 
   if (welcomeUser) {
@@ -243,6 +261,15 @@ export default function AuthModal({ open, mode = "login", onClose, onSignedIn })
               required
               minLength={6}
             />
+          )}
+          {tab === "login" && (
+            <button
+              type="button"
+              onClick={handleForgotPassword}
+              className="text-sm text-blue-600 hover:underline -mt-1"
+            >
+              Forgot password?
+            </button>
           )}
 
           {err && <div className="p-2 bg-red-50 text-red-700 rounded text-sm">{err}</div>}

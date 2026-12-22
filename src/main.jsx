@@ -18,6 +18,7 @@ initSentry();
 const Storefront        = lazyRetry(() => import("./storefront/Storefront.jsx"), "Storefront");
 const Checkout          = lazyRetry(() => import("./storefront/Checkout.jsx"), "Checkout");
 const AuthCallback      = lazyRetry(() => import("./storefront/AuthCallback.jsx"), "AuthCallback");
+const ResetPassword     = lazyRetry(() => import("./storefront/ResetPassword.jsx"), "ResetPassword");
 const PaymentSuccess    = lazyRetry(() => import("./PaymentSuccess.jsx"), "PaymentSuccess");
 const PaymentCancelled  = lazyRetry(() => import("./PaymentCancelled.jsx"), "PaymentCancelled");
 const BusinessInfo      = lazyRetry(() => import("./storefront/BusinessInfo.jsx"), "BusinessInfo");
@@ -111,6 +112,14 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           }
         />
         <Route
+          path="/reset-password"
+          element={
+            <Suspense fallback={<StorefrontFallback />}>
+              <ResetPassword />
+            </Suspense>
+          }
+        />
+        <Route
           path="/payment-success"
           element={
             <Suspense fallback={<StorefrontFallback />}>
@@ -172,7 +181,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
 // offline capability (a customer with no connection just can't browse or
 // pay), so registering the worker there only makes the browser show its own
 // "working offline" indicator on a site that doesn't actually support it.
-const STOREFRONT_PATH_PREFIXES = ["/store", "/checkout", "/auth/callback", "/payment-success", "/payment-cancelled", "/portal", "/info", "/storefront", "/shop"];
+const STOREFRONT_PATH_PREFIXES = ["/store", "/checkout", "/auth/callback", "/reset-password", "/payment-success", "/payment-cancelled", "/portal", "/info", "/storefront", "/shop"];
 const isStorefrontPath = STOREFRONT_PATH_PREFIXES.some(
   (prefix) => window.location.pathname === prefix || window.location.pathname.startsWith(`${prefix}/`)
 );
