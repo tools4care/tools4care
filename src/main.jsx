@@ -168,9 +168,18 @@ ReactDOM.createRoot(document.getElementById("root")).render(
   </React.StrictMode>
 );
 
-// PWA: single registration point. The worker uses network-first HTML and
-// skipWaiting(), so a controller change means the new app shell is ready.
-if ("serviceWorker" in navigator) {
+// PWA: single registration point, POS-only. The public storefront has no
+// offline capability (a customer with no connection just can't browse or
+// pay), so registering the worker there only makes the browser show its own
+// "working offline" indicator on a site that doesn't actually support it.
+const STOREFRONT_PATH_PREFIXES = ["/store", "/checkout", "/auth/callback", "/payment-success", "/payment-cancelled", "/portal", "/info", "/storefront", "/shop"];
+const isStorefrontPath = STOREFRONT_PATH_PREFIXES.some(
+  (prefix) => window.location.pathname === prefix || window.location.pathname.startsWith(`${prefix}/`)
+);
+
+// The worker uses network-first HTML and skipWaiting(), so a controller
+// change means the new app shell is ready.
+if (!isStorefrontPath && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     let refreshed = false;
     navigator.serviceWorker.addEventListener("controllerchange", () => {
@@ -193,4 +202,11 @@ if ("serviceWorker" in navigator) {
       });
     }).catch(console.warn);
   });
+} else if (isStorefrontPath && "serviceWorker" in navigator) {
+  // A visitor who browsed the internal app earlier in the same browser may
+  // already have the worker controlling this origin — unregister it so the
+  // storefront stops showing a misleading "working offline" indicator.
+  navigator.serviceWorker.getRegistrations().then((regs) => {
+    regs.forEach((reg) => reg.unregister().catch(() => {}));
+  }).catch(() => {});
 }
