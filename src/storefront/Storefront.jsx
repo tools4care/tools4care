@@ -140,7 +140,7 @@ function ProductQuickView({ p, onAdd, onClose, allRows = [], onSelect }) {
   return (
     <div className="fixed inset-0 z-[300] bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
       <div
-        className="w-full max-w-md rounded-2xl bg-white shadow-2xl overflow-hidden relative animate-[heroIn_0.2s_ease-out]"
+        className="w-full max-w-md max-h-[90vh] rounded-2xl bg-white shadow-2xl overflow-hidden relative animate-[heroIn_0.2s_ease-out] flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -150,6 +150,10 @@ function ProductQuickView({ p, onAdd, onClose, allRows = [], onSelect }) {
         >
           <X size={18} />
         </button>
+        {/* Everything below scrolls as one unit inside the fixed-height card,
+            so a long "You may also like" row can never push the image/price
+            off-screen with no way to scroll back up to them. */}
+        <div className="overflow-y-auto overscroll-contain">
         <div
           className="relative aspect-square bg-white border-b flex items-center justify-center"
           onTouchStart={(e) => { touchStartX.current = e.touches[0].clientX; }}
@@ -243,6 +247,7 @@ function ProductQuickView({ p, onAdd, onClose, allRows = [], onSelect }) {
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
