@@ -1026,7 +1026,39 @@ export default function Storefront() {
         .order("producto_id", { ascending: true });
       if (stErr) throw stErr;
 
-      const ids = (stock || []).map((r) => r.producto_id);
+      // Products explicitly flagged to show as "Out of stock" instead of being
+      // hidden when their online stock hits 0 — they won't be in `stock` above
+      // (filtered out by .gt("cantidad", 0)), so fetch them separately.
+      const { data: oosFlagged, error: oosErr } = await supabase
+        .from("online_product_meta")
+        .select("producto_id")
+        .eq("visible_online", true)
+        .eq("show_out_of_stock", true);
+      if (oosErr) throw oosErr;
+
+      const stockIds = new Set((stock || []).map((r) => r.producto_id));
+      const extraOosIds = (oosFlagged || [])
+        .map((r) => r.producto_id)
+        .filter((id) => !stockIds.has(id));
+
+      async function fetchExtraOosStock() {
+        const rows = [];
+        for (let i = 0; i < extraOosIds.length; i += 150) {
+          const { data, error } = await supabase
+            .from("stock_van")
+            .select("producto_id, cantidad, productos ( id, codigo, nombre, marca, precio )")
+            .eq("van_id", onlineVanId)
+            .in("producto_id", extraOosIds.slice(i, i + 150));
+          if (error) throw error;
+          rows.push(...(data || []));
+        }
+        return rows;
+      }
+
+      const extraStock = extraOosIds.length ? await fetchExtraOosStock() : [];
+
+      const allStock = [...(stock || []), ...extraStock];
+      const ids = allStock.map((r) => r.producto_id);
 
       // These three only depend on `ids`, not on each other — running them
       // sequentially added ~800ms of pure waterfall for no reason.
@@ -1035,7 +1067,7 @@ export default function Storefront() {
         for (let i = 0; i < ids.length; i += 150) {
           const { data, error } = await supabase
             .from("online_product_meta")
-            .select("producto_id, price_online, descripcion, visible_online, is_deal, deal_starts_at, deal_ends_at, deal_badge, deal_priority, variant_group_id, variant_label, variant_axis, meta_updated_at")
+            .select("producto_id, price_online, descripcion, visible_online, is_deal, deal_starts_at, deal_ends_at, deal_badge, deal_priority, variant_group_id, variant_label, variant_axis, show_out_of_stock, meta_updated_at")
             .eq("visible_online", true)
             .in("producto_id", ids.slice(i, i + 150));
           if (error) throw error;
@@ -1065,7 +1097,7 @@ export default function Storefront() {
           imagesMap.set(img.producto_id, arr);
         });
 
-      const enriched = (stock || [])
+      const enriched = allStock
         .filter((r) => !!r.productos)
         .map((r) => {
           const m = metasMap.get(r.producto_id) || {};
@@ -1095,14 +1127,16 @@ export default function Storefront() {
             variant_group_id: m.variant_group_id || null,
             variant_label: m.variant_label || "",
             variant_axis: m.variant_axis || "Option",
+            show_out_of_stock: toBool(m.show_out_of_stock),
             meta_updated_at: m.meta_updated_at || null,
           };
         })
         // Grouped variants (colors/sizes of the same item) stay visible even when
         // this particular SKU is out of stock, so the swatch can render disabled
         // instead of the whole card disappearing. Ungrouped products keep the
-        // original behavior of hiding once stock hits 0.
-        .filter((p) => p.visible_online && (p.stock > 0 || p.variant_group_id))
+        // original behavior of hiding once stock hits 0, unless explicitly
+        // flagged via show_out_of_stock to stay listed (and disabled) at 0.
+        .filter((p) => p.visible_online && (p.stock > 0 || p.variant_group_id || p.show_out_of_stock))
         .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
 
       const groups = new Map();
