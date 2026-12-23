@@ -26,42 +26,82 @@ function formatAddress(addr: any): string {
 
 // Only customer-meaningful transitions get an email. Internal workflow
 // states (processing/preparing) would just be noise for the buyer.
-const STATUS_COPY: Record<string, { subject: (orderId: string) => string; heading: string; body: (ctx: any) => string }> = {
+const STATUS_COPY: Record<string, { subject: (orderId: string) => string; heading: string; emoji: string; color: string; body: (ctx: any) => string }> = {
   ready: {
     subject: (orderId) => `Order #${orderId} is ready for pickup — Tools4Care`,
     heading: "Your order is ready for pickup!",
+    emoji: "📦",
+    color: "#1d4ed8",
     body: (ctx) => `Come by <b>${esc(ctx.storeName)}</b> at <b>${esc(ctx.storeAddress)}</b> to pick up order #${ctx.orderId} whenever works for you.`,
   },
   shipped: {
     subject: (orderId) => `Order #${orderId} has shipped — Tools4Care`,
     heading: "Your order is on its way!",
+    emoji: "🚚",
+    color: "#1d4ed8",
     body: (ctx) =>
       `Order #${ctx.orderId} has shipped${ctx.trackingNumber ? ` with tracking number <b>${esc(ctx.trackingNumber)}</b>` : ""} and is headed to:<br/>${formatAddress(ctx.address) || "your delivery address"}`,
   },
   delivered: {
     subject: (orderId) => `Order #${orderId} was delivered — Tools4Care`,
     heading: "Your order was delivered",
+    emoji: "✅",
+    color: "#047857",
     body: (ctx) => `Order #${ctx.orderId} has been delivered. Thanks for shopping with us!`,
   },
   canceled: {
     subject: (orderId) => `Order #${orderId} was canceled — Tools4Care`,
     heading: "Your order was canceled",
+    emoji: "⚠️",
+    color: "#b91c1c",
     body: (ctx) => `Order #${ctx.orderId} has been canceled. If you have questions, just reply to this email.`,
   },
   refunded: {
     subject: (orderId) => `Order #${orderId} was refunded — Tools4Care`,
     heading: "Your order was refunded",
+    emoji: "💳",
+    color: "#374151",
     body: (ctx) => `Order #${ctx.orderId} ($${fmt(ctx.amountTotal)}) has been refunded.`,
   },
 };
 
-function buildStatusEmailHtml(opts: { orderId: number | string; heading: string; bodyHtml: string; customerName: string }) {
-  return `
-    <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;">
-      <h2 style="margin:0 0 12px;color:#047857;">${esc(opts.heading)}</h2>
-      <p style="margin:0 0 12px;color:#374151;font-size:14px;">Hi <b>${esc(opts.customerName || "there")}</b>,</p>
-      <p style="margin:0;color:#374151;font-size:14px;line-height:1.6;">${opts.bodyHtml}</p>
-    </div>`;
+function buildStatusEmailHtml(opts: {
+  orderId: number | string;
+  heading: string;
+  emoji: string;
+  color: string;
+  bodyHtml: string;
+  customerName: string;
+  storeUrl: string;
+}) {
+  return `<!doctype html>
+<html>
+<head><meta charset="UTF-8" /></head>
+<body style="margin:0;background:#f6f7f9;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7f9;padding:24px 12px;">
+    <tr><td align="center">
+      <table width="560" style="max-width:560px;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #e5e7eb;">
+        <tr><td style="padding:24px 28px;background:${opts.color};color:#fff;font-family:sans-serif;">
+          <div style="font-size:28px;line-height:1;margin-bottom:8px;">${opts.emoji}</div>
+          <div style="font-size:19px;font-weight:700;">${esc(opts.heading)}</div>
+        </td></tr>
+        <tr><td style="padding:24px 28px;font-family:Arial,Helvetica,sans-serif;">
+          <p style="margin:0 0 14px;color:#374151;font-size:14px;">Hi <b>${esc(opts.customerName || "there")}</b>,</p>
+          <p style="margin:0 0 22px;color:#374151;font-size:14px;line-height:1.6;">${opts.bodyHtml}</p>
+          <div style="text-align:center;">
+            <a href="${opts.storeUrl}" style="display:inline-block;background:${opts.color};color:#fff;text-decoration:none;font-weight:bold;font-size:14px;padding:12px 24px;border-radius:8px;">
+              Visit the store
+            </a>
+          </div>
+        </td></tr>
+        <tr><td style="padding:16px 28px;background:#f9fafb;border-top:1px solid #e5e7eb;font-family:Arial,Helvetica,sans-serif;">
+          <p style="margin:0;font-size:12px;color:#9ca3af;text-align:center;">Tools4Care · 108 Lafayette St, Salem, MA 01970</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
 }
 
 Deno.serve(async (req) => {
@@ -106,7 +146,16 @@ Deno.serve(async (req) => {
       trackingNumber: order.tracking_number,
       amountTotal: order.amount_total,
     });
-    const html = buildStatusEmailHtml({ orderId, heading: copy.heading, bodyHtml, customerName: order.name });
+    const siteUrl = (Deno.env.get("PUBLIC_APP_URL") || "https://tools4care.com").replace(/\/$/, "");
+    const html = buildStatusEmailHtml({
+      orderId,
+      heading: copy.heading,
+      emoji: copy.emoji,
+      color: copy.color,
+      bodyHtml,
+      customerName: order.name,
+      storeUrl: `${siteUrl}/store`,
+    });
 
     const { error } = await admin.functions.invoke("send-order-email", {
       body: { to: order.email, subject: copy.subject(String(orderId)), html },
